@@ -17,6 +17,9 @@ button,input{color:inherit;font:inherit;border:0;cursor:pointer;background:trans
 .manager-shell{margin:0 15px 12px}
 .manager-shell button{border-radius:8px;width:100%;height:36px;border:1px solid #676767}
 .contact-notify-item{display:flex;align-items:center;justify-content:space-between;padding:0 16px;width:100%;height:36px}
+.notice-panel,.notice-head{background:#222}
+.notice-target{display:inline-flex;padding:7px 14px;align-items:center;border-radius:8px;flex:none;gap:1px}
+.contact-notify-item:hover .notice-target,.notice-target.selected{background:#ffffff20}
 .arrow{font-size:20px;opacity:.76}
 .tab-header{padding:15px 12px;background:#383838}
 .q-segmented{display:flex;gap:4px;padding:4px;border-radius:4px;background:#333}
@@ -60,10 +63,12 @@ details[open] .q-collapse-item__header::before{transform:rotate(90deg)}
 </head><body class="q-theme-tokens-dark">
 <div class="two-col-layout contact-layout" data-fq-region="main-layout">
  <aside class="two-col-layout__aside"><div class="contact">
- <div class="contact-top-bar"><label class="search-content"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0ZM16 16L22 22"/></svg><input aria-label="搜索" type="search" placeholder="搜索联系人"></label><button class="add-btn">＋</button></div>
+ <div class="notice-head"><div class="contact-top-bar"><label class="search-content"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0a8 8 0 1 1 16 0ZM16 16L22 22"/></svg><input aria-label="搜索" type="search" placeholder="搜索联系人"></label><button class="add-btn">＋</button></div>
  <div class="manager-shell"><button class="q-button">好友管理器</button></div>
- <button class="contact-notify-item"><span>新朋友</span><i class="arrow">›</i></button>
- <button class="contact-notify-item"><span>新群聊</span><i class="arrow">›</i></button>
+ <div class="notice-panel">
+   <div class="contact-notify-item"><button class="notice-target selected" aria-current="true"><span>新朋友</span><i class="arrow">›</i></button></div>
+   <button class="contact-notify-item"><span class="notice-target"><span>新群聊</span><i class="arrow">›</i></span></button>
+ </div></div>
  <div class="tab-header"><div class="q-segmented" role="tablist"><button class="q-tab q-tab--active" aria-selected="true" role="tab">好友</button><button class="q-tab" role="tab" aria-selected="false">群聊</button></div></div>
  <div class="tab-content__container"><div class="contact-list" data-fq-region="contact-list"><div class="q-collapse"><details class="q-collapse-item" data-fq-region="contact-item" open><summary class="q-collapse-item__header" data-fq-region="contact-item">我的设备<small class="count">2</small></summary><div class="q-collapse-item__content" data-fq-region="contact-item"><button class="contact-item list-item" data-fq-region="contact-item"><span class="avatar-native" data-fq-part="avatar"><span style="display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:linear-gradient(#73c7ff,#347dd1);color:white"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4H20Q22 4 22 6V16H2V6Q2 4 4 4ZM12 16V20M6 20H18"/></svg></span></span><span><b>我的电脑</b><small class="signature">在手机与电脑之间传输文件</small></span></button><button class="contact-item list-item" data-fq-region="contact-item"><span class="avatar-native" data-fq-part="avatar"><span style="display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:linear-gradient(#73c7ff,#347dd1);color:white"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2H16Q19 2 19 5V19Q19 22 16 22H8Q5 22 5 19V5Q5 2 8 2ZM11 19H13"/></svg></span></span><span><b>我的手机</b><small class="signature">手机文件传输</small></span></button></div></details>
 <details class="q-collapse-item" data-fq-region="contact-item" ><summary class="q-collapse-item__header" data-fq-region="contact-item">机器人<small class="count">5</small></summary><div class="q-collapse-item__content" data-fq-region="contact-item"></div></details>

@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.4",
+  "version": "0.4.10",
   "type": "theme",
-  "description": "ForgeQQ 内置主题。连续头像、角色称号、液态玻璃顶栏、联系人和紧凑输入框。",
+  "description": "首帧合并昵称和气泡，复用同群发言人头像，常显可用消息时间。减少历史消息、群成员和图片的重复处理。",
   "main": false,
   "renderer": [
     "display.js"

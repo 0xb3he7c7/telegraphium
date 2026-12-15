@@ -97,7 +97,7 @@ body::before{content:'';position:fixed;inset:0;background:var(--pattern);opacity
 .actions{padding:0 5px;height:var(--inner);gap:2px}
 .actions .tool{width:39px;height:37px;font-size:22px}
 #back{display:none}
-#scroll{mask-image:linear-gradient(to bottom,transparent 48px,black 56px,black calc(100% - var(--under,77px) + 17px),transparent calc(100% - var(--under,77px) + 27px));flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column}
+#scroll{scroll-padding-block:68px var(--under,77px);flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column}
 #stream{padding:68px 12px var(--under,77px);margin-top:auto;display:flex;flex-direction:column;gap:7px;min-width:0}
 .label{margin:1px auto 6px;justify-content:center;padding:4px 11px;font-size:12.5px;font-weight:500;background:var(--fog);backdrop-filter:blur(16px);box-shadow:0 1px 2px #00000009}
 .mstrip{align-items:flex-end;gap:8px;position:relative}
@@ -131,6 +131,9 @@ body::before{content:'';position:fixed;inset:0;background:var(--pattern);opacity
 .composer{display:flex;align-items:flex-end;gap:9px;position:absolute;bottom:6px;left:0;right:0;pointer-events:none;z-index:3}
 .composer>.round,#bottom,#back{width:var(--inner);height:var(--inner);font-size:24px}
 .composer>.round{color:color-mix(in srgb,var(--ink) 76%,transparent)}
+.composer .glass{background:color-mix(in srgb,var(--paper) 68%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.composer:has(#msg:placeholder-shown):has(#staged[hidden]):has(#quoted[hidden]) .glass{background:color-mix(in srgb,var(--paper) 19%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.composer .glass{background:var(--paper)!important}}
 .field{flex:1;min-width:0;padding:0 4px 0 15px;overflow:hidden}
 .editor{min-height:calc(var(--inner) - 2px);gap:4px}
 #msg{font:inherit;font-size:var(--text);line-height:21px;width:100%;padding:0;display:block;resize:none;max-height:126px;user-select:text}
@@ -461,7 +464,7 @@ body::before{content:'';position:fixed;inset:0;background:var(--pattern);opacity
 .photo-only .image{width:fit-content;max-width:100%;margin:0;border-radius:13px}
 .photo-only .image img{width:auto;max-width:100%;height:auto;max-height:min(320px,45vh);aspect-ratio:auto;object-fit:contain}
 .photo-only .caption{margin:0}
-.photo-only .caption .status{position:absolute;right:5px;bottom:5px;float:none;margin:0;padding:2px 7px;background:#0c172a85;color:white;border-radius:12px;font-size:11px;pointer-events:none}
+.photo-only .caption .status{position:absolute;right:5px;bottom:5px;float:none;margin:0;padding:2px;background:transparent;color:white;text-shadow:0 0 3px #000b;font-size:11px;pointer-events:none}
 .photo-only .caption .ticks{color:white}
 .photo-only .reactbar{margin:0;gap:6px;flex-wrap:wrap}
 .photo-only .reaction:not(.me){background:var(--msg)}
@@ -675,10 +678,10 @@ const chats=[pc,trip,
 let current=trip,tab='chats',pics=[],photoIndex=0,flashTimer,toastTimer,replyTo=null
 const mode=()=>document.documentElement.classList.contains('dark')
 const photo=(key,live=false)=>`<span class="photo ${key==='pc'?'pc':icons[key]?'service '+key:''} ${live?'online':''}">${icons[key]?icon(key):`<img src="${assets[key]}" alt="">`}</span>`
-let sendId=0
 function checks(m){
- const state=m.pending?'发送中':'已发送'
- return `<span class="ticks" role="img" title="${state}" aria-label="${state}" ${m.pending?`data-pending="${m.pending}"`:''}>${icon(m.pending?'singleTick':'tick')}</span>`
+ // The standalone prototype has no delivery service.
+ if(m.local)return ''
+ return `<span class="ticks" role="img" title="已发送（示例）" aria-label="已发送（示例）">${icon('tick')}</span>`
 }
 function preview(m){
  if(m.recalled)return '你撤回了一条消息'
@@ -1090,14 +1093,9 @@ function publish(c,parts,text,replyIndex=null){
  const batch=parts.length?parts:[{}]
  const now=nowTime()
  batch.forEach((part,i)=>{
-  const id=++sendId
   const day=messageDay(c,c.items.length-1)==='今天'?'':'今天'
-  const m=mine(i===batch.length-1?text:'',now,{...part,reply:i===0?replyIndex:null,day,pending:id,local:true})
+  const m=mine(i===batch.length-1?text:'',now,{...part,reply:i===0?replyIndex:null,day,local:true})
   c.items.push(m)
-  setTimeout(()=>{
-   delete m.pending
-   $$(`[data-pending="${id}"]`).forEach(el=>el.outerHTML=checks(m))
-  },1200)
  })
  sortConversation(c)
  if(c===current){
@@ -1450,7 +1448,7 @@ function messageMenu(i,x,y){
   (m.text?action('copy','复制','copy'):'')+
   (current.group&&m.from!=='我'?action('at','@'+esc(m.from),'at'):'')+
   action('forward','转发','forward')+action('save',saved?'取消收藏':'收藏','bookmark')+
-  (m.local&&!m.pending?action('recall','撤回','undo'):''),x,y,'left')
+  (m.local?action('recall','撤回','undo'):''),x,y,'left')
 }
 function messageAction(i,key){
  const m=current.items[i]
@@ -1470,7 +1468,7 @@ function messageAction(i,key){
    break
   }
   case 'recall':{
-   if(!m.local||m.pending||m.from!=='我')return
+   if(!m.local||m.from!=='我')return
    const bottom=$scroll.scrollHeight-$scroll.scrollTop-$scroll.clientHeight
    current.items[i]={from:'我',recalled:true,text:'',time:m.time,day:m.day,restore:m.text}
    if(replyTo===i)replyTo=null

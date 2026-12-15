@@ -1,0 +1,13 @@
+{
+  "id": "telegram-qq",
+  "name": "telegraphium",
+  "version": "0.4.4",
+  "type": "theme",
+  "description": "ForgeQQ 内置主题。连续头像、角色称号、液态玻璃顶栏、联系人和紧凑输入框。",
+  "main": false,
+  "renderer": [
+    "display.js"
+  ],
+  "css": "theme.css",
+  "enabled": true
+}

@@ -1737,6 +1737,9 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
         pointer-events: none;
       }
     }
+    &[data-tqq-reply="inline"] > .message-content__wrapper[data-tqq-clock-space] [data-tqq-reserve-clock]::after {
+      width: 49px;
+    }
     & > .message-content__wrapper:has(> .message-tips .reaction-item) {
       display: grid !important;
       grid-template-columns: minmax(0,1fr) auto auto;
@@ -1800,6 +1803,17 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     & .message-container:has(> .message-content__wrapper) {
       padding-block: 0 !important;
       margin-block: 0 !important;
+    }
+  }
+
+  /* A dated divider keeps its leading gap only. Do not leave QQ's
+     section margin below the first message in a continuous run. */
+  body .chat-msg-area .ml-item[data-tqq-run="first"]:has(.message__timestamp) {
+    &,
+    & > .message,
+    & > .message > .message-native {
+      margin-block-end: 0 !important;
+      padding-block-end: 0 !important;
     }
   }
 
@@ -3003,6 +3017,11 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     color: var(--tqq-clock,var(--tqq-in-time));
     visibility: visible !important;
     opacity: 1 !important;
+  }
+  & [data-tqq-clock-space][data-tqq-clock]::after,
+  & [data-tqq-clock-space] ~ .message-tips[data-tqq-reaction-time]::after {
+    min-width: 39px;
+    text-align: end;
   }
   & :not([data-tqq-photo]) > [data-tqq-clock]:has(> [data-tqq-delivery]) {
     &::after { margin-inline-end: 0; }

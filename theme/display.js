@@ -121,7 +121,10 @@
     const label=part?.classList.contains('text-ellipsis') && !part.classList.contains('group-member-label') && !part.classList.contains('user-title') ?
       part : name?.querySelector('.nickname, .user-name__text, .text-ellipsis:not(.group-member-label,.user-title)')
     const directName = name?.firstChild?.nodeType===3 && name.firstChild.nodeValue.trim() ? name.firstChild : name
-    const nick = (label || directName)?.textContent.trim()
+    const nativeTime=header?.clockNode
+    const nick = name && !label && directName===name && nativeTime?.parentElement===name ?
+      [...name.childNodes].filter(n=>n!==nativeTime).map(n=>n.textContent).join('').trim() :
+      (label || directName)?.textContent.trim()
     const face = avatar?.getElementsByClassName('avatar-native')[0] || avatar?.getElementsByClassName('message-container__avatar')[0] || avatar
     const first = avatar?.tagName==='IMG' ? avatar : avatar?.getElementsByTagName('img')[0]
     const image = first && (first.classList.contains('avatar-pendant') || first.classList.contains('avatar-decoration')) ?
@@ -253,8 +256,7 @@
   }
 
 
-  // Read only this row's time metadata. Never infer a clock from message
-  // text, quotes, the last divider, a message ID or the local wall clock.
+  // Verified clocks come from this row only. Keep all estimates separate.
   const TIME = '.only-time,.message-time,.msg-time,.message__time,.message-container__time,.timestamp,time,[data-fq-part="message-time"]'
   const SEPARATOR = '.message__timestamp,[data-fq-part="time-divider"]'
   const TYPE = '[data-fq-chat-type],[data-chat-type],[data-fq-conversation-type]'
@@ -340,11 +342,96 @@
   function viewProps(node) {
     return node?.$props || node?.__vueParentComponent?.proxy?.$props || node?.__vue__?.$props
   }
+  // Some renderers publish the root .message component separately from
+  // its DOM parent. Only accept a record bound to this exact message ID.
+  function componentTime(info) {
+    if (!info.id) return
+    const first=info.el.firstElementChild
+    const message=first?.classList.contains('message') ? first : info.el.getElementsByClassName('message')[0]
+    if (!message || (!message.__vnode && !message.__vueParentComponent && !message.__VUE__)) return
+    let result
+    try {
+      const inputs=[message.__vnode?.props, message.__vueParentComponent?.vnode?.props]
+      if (Array.isArray(message.__VUE__)) {
+        for (const view of message.__VUE__) inputs.push(view?.props)
+      }
+      for (const input of inputs) {
+        const record=input?.msgRecord ?? input?.messageRecord
+        if (!record) continue
+        const key=record.msgId ?? record.messageId
+        if (typeof key==='number' && !Number.isSafeInteger(key)) continue
+        if (String(key)!==info.id) continue
+        const value=record.msgTimeMs ?? record.msgTime ?? record.messageTime ?? record.sentAt ?? record.sendTime
+        if (!['string','number','bigint'].includes(typeof value)) continue
+        const stamp=readTime(String(value))
+        if (!stamp) continue
+        if (result && result.label!==stamp.label) return
+        result=stamp
+      }
+    } catch { return }
+    return result
+  }
+
+  // The high word of some QQ row IDs is close to the displayed minute,
+  // but may be hours off. It is never a verified date or timestamp.
+  function candidateMinute(info) {
+    if (!info.id || info.id!==info.el.id || !/^[1-9]\d{18}$/.test(info.id)) return
+    const d=new Date(Number(BigInt(info.id)>>32n)*1000)
+    return d.getHours()*60+d.getMinutes()
+  }
+  const minuteOf=stamp=>Math.floor(stamp.time/60)
+
+  // Never feed estimates into the clock cache, the host API or grouping.
+  // The two passes only visit cached rows. A separator ends the search even
+  // when the original HH:mm label was folded into its own bubble.
+  function estimateClocks(rows) {
+    let next
+    for (let i=rows.length-1;i>=0;i--) {
+      const info=rows[i]
+      info.nextClock=next
+      if (info.stamp) next=info.stamp
+      if (!info.current || info.boundary) next=undefined
+    }
+    let left,previousMinute
+    for (const info of rows) {
+      if (info.boundary || !info.current) {
+        left=info.segment || info.leadingClock
+        previousMinute=undefined
+      }
+      const right=info.nextClock
+      let estimate=null
+      if (info.stamp) {
+        left=info.stamp
+        previousMinute=info.minute
+      } else if (info.current && info.minute!=null && (left || right)) {
+        const lo=left && minuteOf(left), hi=right && minuteOf(right)
+        const m=info.minute
+        const relative=m-previousMinute
+        let minute
+        if ((!left || lo<=m) && (!right || m<=hi) &&
+            ((left && m-lo<=5) || (right && hi-m<=5))) {
+          minute=m
+        } else if (left && right && lo===hi) {
+          minute=lo
+        } else if (left && previousMinute!=null && relative>=0 && relative<=5 &&
+                   Math.abs(previousMinute-lo)>5 && lo+relative<1440 &&
+                   (!right || lo+relative<=hi)) {
+          // A received batch can have a clock offset. Use only a short
+          // relative difference from a verified ID in the same block.
+          minute=lo+relative
+        }
+        if (minute!=null) estimate='≈'+pad(Math.floor(minute/60))+':'+pad(minute%60)
+      }
+      info.clockChanged=(info.estimate || null)!==estimate
+      info.estimate=estimate
+    }
+  }
+
   function boundTime(info) {
-    // Prefer the host's scoped resolver. null means that no row time could
-    // be verified. Older hosts can still read the current component alone.
+    // Prefer the host's scoped resolver. The visible message root can
+    // also have its own render props, keyed by the same exact message ID.
     const api=window.ForgeQQThemeMessages
-    if (api?.getMessageTime) return api.getMessageTime(info.el,{recordsOnly:true})
+    if (api?.getMessageTime) return api.getMessageTime(info.el,{recordsOnly:true}) || componentTime(info)
     const {el,box,wrapper,payload,name}=info
     let result, ambiguous=false
     function inspectValue(record) {
@@ -381,13 +468,14 @@
     }
     if (payload?.firstElementChild?.classList.contains('message-content')) inspectNode(payload.firstElementChild)
     inspectNode(name)
-    return ambiguous ? null : result
+    return ambiguous ? null : result || componentTime(info)
   }
 
-  // Some components bind the row after DOM insertion. Retry only the missing
-  // rows once, and only enter grouping again for newly available timestamps.
+  // Check missing rows at visibility and once after the first paint, at
+  // idle. Read only records that are still mounted in this conversation.
   function retryClocks(list,state,info) {
     if (info.stamp || !info.current) {
+      state.late?.delete(info.el)
       if (state.unseen?.delete(info.el)) state.clockObserver.unobserve(info.el)
       return
     }
@@ -401,6 +489,10 @@
             if (!isIntersecting || !state.unseen.delete(target)) continue
             state.clockObserver.unobserve(target)
             state.waiting.add(target)
+            if (typeof requestIdleCallback==='function') {
+              if (!state.late) state.late=new Map()
+              state.late.set(target,state.cache.get(target)?.id)
+            }
           }
           flushClocks(list,state)
         })
@@ -424,6 +516,17 @@
       }
       state.waiting.clear()
       if (dirty.size) group(list,dirty)
+      if (state.late?.size && state.lateTask==null) {
+        state.lateTask=requestIdleCallback(()=>{
+          state.lateTask=null
+          if (list.isConnected) for (const [el,id] of state.late) {
+            const row=state.cache.get(el)
+            if (row?.current && row.id===id && !row.stamp && list.contains(el)) state.waiting.add(el)
+          }
+          state.late.clear()
+          flushClocks(list,state)
+        },{timeout:600})
+      }
     })
   }
 
@@ -471,6 +574,16 @@
     // third bubble in one run. It takes precedence over segment-only UI.
     const bound=!stamp && !extra ? boundTime(info) : null
     const known=stamp || extra || bound
+    if (divider?.matches(SEPARATOR))
+      info.segment=timeOf(divider) || timeOf(divider.querySelector('.babble,time,[title]'))
+    // A newly revealed header is display metadata. Do not break a sender
+    // run because its text changed from "yesterday" to a calendar date.
+    const same=previous && (info.id ? previous.id===info.id : !previous.id && previous.payload===payload)
+    const transient=info.clockNode && (name?.contains(info.clockNode) || info.clockNode.classList.contains('only-time'))
+    info.groupClock=stamp || bound || info.segment || (!transient && extra) || undefined
+    if (same && !stamp && !bound && !info.segment && (transient || (!extra && previous.clockNode))) {
+      info.groupClock=previous.groupClock
+    }
     if (known) {
       // Retain transient component times and labels, scoped by conversation
       // and stable message ID. Removal of raw time metadata remains observable.
@@ -482,13 +595,11 @@
       }
       return known
     }
-    if (divider?.matches(SEPARATOR)) {
-      const segmented=timeOf(divider) || timeOf(divider.querySelector('.babble,time,[title]'))
-      if (segmented) return segmented
+    if (info.id) {
+      const remembered=state.room ? state.times.get(info.id) : same && previous.headerTime
+      if (remembered) return (info.headerTime=remembered)
     }
-    if (!info.id) return
-    if (state.room) return state.times.get(info.id)
-    if (previous?.id===info.id && previous.payload===payload) return (info.headerTime=previous.headerTime)
+    return info.segment
   }
 
   function privateChat(list, rows) {
@@ -504,8 +615,8 @@
     return rows.some(info=>info.current && !info.current.own)
   }
 
-  function paintClock(wrapper, stamp, divider) {
-    if (wrapper) mark(wrapper,'data-tqq-clock',stamp?.label || null)
+  function paintClock(wrapper, stamp, divider, estimate=null) {
+    if (wrapper) mark(wrapper,'data-tqq-clock',stamp?.label || estimate)
     // Only an exact, redundant HH:mm divider may disappear. Native date,
     // unread & system labels remain in the transcript and break runs.
     if (divider) {
@@ -515,12 +626,35 @@
     }
   }
 
+  // QQ can present one day as "昨天", "12-15" and a full timestamp.
+  // Normalize the calendar only for comparison, never to invent a time.
+  function calendarDay(stamp) {
+    const relative=['今天','昨天','前天'].indexOf(stamp.day)
+    let d
+    if (relative!==-1) {
+      d=new Date()
+      d.setDate(d.getDate()-relative)
+    } else if (stamp.timestampMs!=null) {
+      d=new Date(stamp.timestampMs)
+    } else {
+      const m=stamp.day.match(/^(?:(\d{4})[-/年])?(\d{1,2})[-/月](\d{1,2})日?$/)
+      if (!m) return null
+      const year=m[1] ? Number(m[1]) : null
+      return {year,month:Number(m[2]),day:Number(m[3])}
+    }
+    return {year:d.getFullYear(),month:d.getMonth()+1,day:d.getDate()}
+  }
   function consecutive(a, b) {
     if (!a || !b || a.hostRun || b.hostRun || b.divider || a.own !== b.own) return false
     if (a.clock && b.clock) {
-      if (a.clock.day && b.clock.day && a.clock.day!==b.clock.day) return false
-      const gap = b.clock.time - a.clock.time
-      if (gap < 0 || gap > 300) return false
+      if (a.clock.day && b.clock.day && a.clock.day!==b.clock.day) {
+        const x=calendarDay(a.clock),y=calendarDay(b.clock)
+        if (!x || !y || x.month!==y.month || x.day!==y.day || (x.year && y.year && x.year!==y.year)) return false
+      }
+      // A minute-only divider has no second component. It cannot prove
+      // reversed ordering within that minute.
+      const gap=b.clock.time-a.clock.time
+      if ((gap<0 && a.clock.label!==b.clock.label) || gap>300) return false
     }
     if (a.own) return true
     const x = a.sender, y = b.sender
@@ -711,7 +845,7 @@
       const nick=clean((title.querySelector('.nickname,.text-ellipsis,span') || title).textContent).replace(/[↑↖]\s*$/,'')
       info.tint=nameTint({key:title.dataset.fqSenderKey,nick})
       info.reply='block'
-      if (!info.own && info.stamp && !info.tips?.querySelector('.reaction-item,.reaction-item-bg')) {
+      if (!info.own && (info.stamp || info.minute!=null) && !info.tips?.querySelector('.reaction-item,.reaction-item-bg')) {
         const body=payload.getElementsByClassName('message-content')[0]
         let tail=body?.lastElementChild
         if (tail?.classList.contains('reply-message__inner')) tail=tail.lastElementChild
@@ -726,7 +860,8 @@
 
   function inspect(el, state, previous) {
     if (!el.classList.contains('ml-item') && el.dataset.fqRegion!=='message-item')
-      return {el,break:el.hasAttribute('data-tqq-inline') || visibleDivider(el)}
+      return {el,break:el.hasAttribute('data-tqq-inline') || visibleDivider(el),
+        segment:el.matches(SEPARATOR) ? timeOf(el) || timeOf(el.querySelector('.babble,time,[title]')) : null}
     const box = el.getElementsByClassName('message-container')[0] || el.querySelector(boxSelector)
     let wrapper, avatar, name, payload, tips
     for (let node=box?.firstElementChild;node;node=node.nextElementSibling) {
@@ -744,12 +879,16 @@
       !payload?.classList.contains('container--others') && (box.dataset.fqDirection==='out' || el.dataset.fqDirection==='out'))
     const info={el,box,wrapper,divider,own,payload,name,tips,sticker,pic:media ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
     info.stamp=clock(info,previous,state,times)
-    if (previous?.payload===payload && previous?.id===info.id) info.clockChecked=previous?.clockChecked
+    if (previous && previous.id===info.id && previous.payload===payload) {
+      info.clockChecked=previous.clockChecked
+      info.keepSpace=!!info.stamp && previous.keepSpace
+    }
+    info.minute=candidateMinute(info)
     if (quote || previous?.tail) inspectReply(info,previous,quote)
     const sending=own || previous?.own ? delivery(el,box) : null
     if (el.hidden || el.matches('.lz-duplicate,[aria-hidden="true"]') || sending==='failed') return info
-    const person=sender(box,el,{name,avatar})
-    info.current={own, sender:person, clock:info.stamp,
+    const person=sender(box,el,{name,avatar,clockNode:info.clockNode})
+    info.current={own, sender:person, clock:info.groupClock,
       divider:divider && (divider.hasAttribute('data-tqq-inline') || visibleDivider(divider)),
       hostRun:el.hasAttribute('data-fq-run'),label:own ? null : labelFor(el,box,person,state.roles,name)}
     return info
@@ -768,6 +907,9 @@
       state.clockObserver?.disconnect()
       state.unseen?.clear()
       state.waiting.clear()
+      state.late?.clear()
+      if (state.lateTask!=null) window.cancelIdleCallback?.(state.lateTask)
+      state.lateTask=null
       state.times.clear()
       state.roles=new Map()
       state.members=[]
@@ -797,7 +939,7 @@
     }
     const rows = []
     let needFaces=!dirty || reorder
-    let prev = null, separator = null
+    let prev = null, separator = null, leadingClock, hasCandidates=false
     for (const el of state.order) {
       let info = state.cache.get(el)
       if (!dirty || !info || dirty.has(el)) {
@@ -809,16 +951,20 @@
         info.fresh = true
       }
       if (info.break != null) {
-        if (info.break) prev = null
+        if (info.break) { prev = null; leadingClock=info.segment }
         if (separator) paintClock(null,null,separator)
         separator = el.matches(SEPARATOR) ? el : null
         continue
       }
       if (separator) {
-        // A standalone divider may be deduplicated but never supplies time.
+        // Only an exact duplicate may hide a standalone divider.
         paintClock(null,info.stamp,separator)
         separator = null
       }
+      info.boundary=!prev?.current || !!info.current?.divider
+      info.leadingClock=leadingClock
+      leadingClock=null
+      if (!info.stamp && info.minute!=null) hasCandidates=true
       if (info.fresh || info.previous !== prev?.el || prev?.fresh) {
         info.joins = consecutive(prev?.current, info.current)
         info.previous = prev?.el
@@ -829,6 +975,7 @@
       prev = info
     }
     if (separator) paintClock(null,null,separator)
+    if (hasCandidates) estimateClocks(rows)
     state.rows=rows
     mark(list, 'data-tqq-private', privateChat(list,rows) ? '' : null)
     if (needFaces && !list.hasAttribute('data-tqq-private')) updateFace(list)
@@ -837,9 +984,22 @@
       const run = joins ? (continues ? 'middle' : 'last') : (continues ? 'first' : null)
       if (info.fresh || info.run !== run) mark(el,'data-tqq-run',run)
       info.run = run
+      if (info.fresh || info.clockChanged) {
+        // Keep the estimate's width when replacing it with a real timestamp.
+        // Clear the reservation if QQ recycles the wrapper for another row.
+        info.keepSpace=!!info.estimate || (!!info.stamp && info.keepSpace)
+        if (info.wrapper && (info.keepSpace || info.wrapper.hasAttribute('data-tqq-clock-space')))
+          mark(info.wrapper,'data-tqq-clock-space',info.keepSpace ? '' : null)
+        paintClock(info.wrapper,info.stamp,info.divider,info.estimate)
+        if (info.tips) {
+          const label=info.stamp?.label || info.estimate
+          const reaction=!info.own && !info.pic && label && info.tips.querySelector('.reaction-item,.reaction-item-bg')
+          mark(info.tips,'data-tqq-reaction-time',reaction ? label : null)
+        }
+        info.clockChanged=false
+      }
       if (!info.fresh) continue
       info.fresh = false
-      paintClock(info.wrapper,info.stamp,info.divider)
       retryClocks(list,state,info)
       if (info.box) {
         mark(info.box,'data-tqq-out',info.own ? '' : null)
@@ -848,10 +1008,6 @@
       }
       if (info.tail) mark(info.tail,'data-tqq-reserve-clock','')
       if (info.clockNode) mark(info.clockNode,'data-tqq-native-clock','')
-      if (info.tips) {
-        const onReactionLine=!info.own && !info.pic && info.stamp && info.tips.querySelector('.reaction-item,.reaction-item-bg')
-        mark(info.tips,'data-tqq-reaction-time',onReactionLine ? info.stamp.label : null)
-      }
       if (info.pic || info.sticker || info.box?.hasAttribute('data-tqq-photo')) fitPhoto(info.box,info.pic,info.payload)
       mark(el,'data-tqq-name-color',current?.own ? null : nameTint(current?.sender))
       paintLabel(el,current?.label)

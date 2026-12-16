@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.13",
+  "version": "0.4.14",
   "type": "theme",
-  "description": "气泡内逐条显示可核实的发送时间，群称号靠右。仅可见群聊本地缺图且有明确发言人 QQ 号时向腾讯补图。",
+  "description": "真实时间优先，估算时间带 ≈。显示时间时保留连发分组。可见群聊仅在本地缺图且有明确发言人 QQ 号时向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

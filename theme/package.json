@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.11",
+  "version": "0.4.12",
   "type": "theme",
-  "description": "群聊预览优先显示可核实的发言人头像，取消首字占位与会话悬停遮罩。增量处理消息列表与群成员更新。",
+  "description": "会话头像优先本地匹配。只在可见群聊缺图且有明确发言人 QQ 号时向腾讯请求小头像。",
   "main": false,
   "renderer": [
     "display.js"

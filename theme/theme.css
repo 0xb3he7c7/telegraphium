@@ -1,5 +1,5 @@
 /*
- * telegraphium 0.4.11  |  Telegram for macOS visual treatment for Mac QQ
+ * telegraphium 0.4.12  |  Telegram for macOS visual treatment for Mac QQ
  * Local styling. display.js groups adjacent rows and defines the glass effect.
  * Repeated region labels can occur on many different semantic parts.
  * Scope geometry locally. Do not broadcast layout variables to every label.
@@ -3445,7 +3445,7 @@ body :is(.recent-contact,[data-fq-region="session-list"]) {
       & > :not([data-tqq-excerpt]) { flex: none; }
       & > :is(.summary-bubble,.q-badge,.unread-count) { margin-inline-start: auto; }
       & > :is(.summary-sender,.sender-name,.group-nick,[data-fq-part="preview-sender"]) { display: none !important; }
-      &:has([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) { --tqq-author-inset: 19px; }
+      &[data-tqq-avatar-state="waiting"], &:has([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) { --tqq-author-inset: 19px; }
       & :is([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) {
         position: absolute;
         inset: 0 auto auto 0;

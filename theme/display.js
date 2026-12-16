@@ -2,6 +2,8 @@
 // Never move a row or change its content. One local lens for the header.
 (() => {
   'use strict'
+  // Opted-in personal build. Set to false for local-only thumbnails.
+  const allowTencentAvatars = true
   const themeRoles = {};
   // ForgeQQ display-only API. Never use a presentation hint for permissions.
   (function (root) {
@@ -331,6 +333,95 @@
       }
     }
   }
+  // Read only properties already supplied to this render node. Do not walk
+  // parent components or inspect a global message store.
+  function viewProps(node) {
+    return node?.$props || node?.__vueParentComponent?.proxy?.$props || node?.__vue__?.$props
+  }
+  function boundTime(info) {
+    const {el,box,wrapper,payload,name}=info
+    let result, ambiguous=false
+    function inspectValue(record) {
+      if (!record || typeof record!=='object') return
+      const rawID=record.msgId ?? record.messageId
+      const id=rawID!=null ? String(rawID) : ''
+      if (info.id && id && id!=='0' && id!==info.id.replace(/^(?:ml-item-|msg-)/,'')) return
+      const value=record.msgTime ?? record.messageTime ?? record.sentAt ?? record.sendTime
+      if (typeof value!=='string' && typeof value!=='number' && typeof value!=='bigint') return
+      const t=readTime(String(value))
+      if (!t) return
+      if (result && result.label!==t.label) ambiguous=true
+      else if (!result || t.day) result=t
+    }
+    function inspectNode(node) {
+      if (!node) return
+      try {
+        const props=viewProps(node)
+        if (props) {
+          inspectValue(props)
+          inspectValue(props.msgRecord)
+          inspectValue(props.messageRecord)
+          inspectValue(props.message)
+          inspectValue(props.msg)
+          if (node===el) inspectValue(props.item)
+        }
+        inspectValue(node.msgRecord)
+        inspectValue(node.messageRecord)
+      } catch { /* This renderer has no accessible row metadata. */ }
+    }
+    for (let node=payload || wrapper; node; node=node.parentElement) {
+      inspectNode(node)
+      if (node===el) break
+    }
+    if (payload?.firstElementChild?.classList.contains('message-content')) inspectNode(payload.firstElementChild)
+    inspectNode(name)
+    return ambiguous ? null : result
+  }
+
+  // Some components bind the row after DOM insertion. Retry only the missing
+  // rows once, and only enter grouping again for newly available timestamps.
+  function retryClocks(list,state,info) {
+    if (info.stamp || !info.current) {
+      if (state.unseen?.delete(info.el)) state.clockObserver.unobserve(info.el)
+      return
+    }
+    if (info.clockChecked) return
+    info.clockChecked=true
+    if (typeof IntersectionObserver==='function') {
+      if (!state.clockObserver) {
+        state.unseen=new Set()
+        state.clockObserver=new IntersectionObserver(entries=>{
+          for (const {target,isIntersecting} of entries) {
+            if (!isIntersecting || !state.unseen.delete(target)) continue
+            state.clockObserver.unobserve(target)
+            state.waiting.add(target)
+          }
+          flushClocks(list,state)
+        })
+      }
+      state.unseen.add(info.el)
+      state.clockObserver.observe(info.el)
+    } else {
+      state.waiting.add(info.el)
+      flushClocks(list,state)
+    }
+  }
+  function flushClocks(list,state) {
+    if (state.clockFrame || !state.waiting.size) return
+    state.clockFrame=true
+    requestAnimationFrame(()=>{
+      state.clockFrame=false
+      const dirty=new Set()
+      if (list.isConnected) for (const el of state.waiting) {
+        const row=state.cache.get(el)
+        if (row?.current && !row.stamp && list.contains(el) && boundTime(row)) dirty.add(el)
+      }
+      state.waiting.clear()
+      if (dirty.size) group(list,dirty)
+    })
+  }
+
+
   function clock(info,previous,state,times) {
     const {el:row,box,name,wrapper,payload,divider}=info
     let stamp,extra
@@ -344,7 +435,9 @@
       if (!stamp) stamp=fieldTime(node) || exactLabel(node)
       if (node===row) break
     }
-    info.id=info.id || row.id.match(/^(?:ml-item-|msg-)\d+$/)?.[0]
+    info.id=row.getAttribute('data-msg-id') || row.getAttribute('data-message-id') ||
+      row.getAttribute('data-msgid') || info.id || row.id.match(/^(?:ml-item-|msg-)\d+$/)?.[0]
+    if (info.id==='0') info.id=null
     const candidate=node=>{
       if (node.closest(INSIDE_QUOTE+', '+SEPARATOR)) return false
       if (node.closest('.msg-content-container') && !node.matches('[data-fq-part="message-time"]')) return false
@@ -368,11 +461,14 @@
       }
     }
     if (previous?.clockNode && previous.clockNode!==info.clockNode) mark(previous.clockNode,'data-tqq-native-clock',null)
-    const known=stamp || extra
+    // A row-bound record is an independent time even on the second or
+    // third bubble in one run. It takes precedence over segment-only UI.
+    const bound=!stamp && !extra ? boundTime(info) : null
+    const known=stamp || extra || bound
     if (known) {
-      // Retain only transient header/clock labels, scoped by conversation
+      // Retain transient component times and labels, scoped by conversation
       // and stable message ID. Removal of raw time metadata remains observable.
-      if (info.id && info.clockNode && !stamp) {
+      if (info.id && (info.clockNode || bound) && !stamp) {
         if (state.room) {
           state.times.set(info.id,known)
           if (state.times.size>512) state.times.delete(state.times.keys().next().value)
@@ -641,6 +737,7 @@
       !payload?.classList.contains('container--others') && (box.dataset.fqDirection==='out' || el.dataset.fqDirection==='out'))
     const info={el,box,wrapper,divider,own,payload,name,tips,sticker,pic:media ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
     info.stamp=clock(info,previous,state,times)
+    if (previous?.payload===payload && previous?.id===info.id) info.clockChecked=previous?.clockChecked
     if (quote || previous?.tail) inspectReply(info,previous,quote)
     const sending=own || previous?.own ? delivery(el,box) : null
     if (el.hidden || el.matches('.lz-duplicate,[aria-hidden="true"]') || sending==='failed') return info
@@ -659,6 +756,9 @@
     const room=chatKey(list) || chatKey(list.closest(AREA)) || chatKey(list.closest('.message-panel,.aio'))
     if (state.room!==room) {
       state.room=room
+      state.clockObserver?.disconnect()
+      state.unseen?.clear()
+      state.waiting.clear()
       state.times.clear()
       state.roles=new Map()
       state.members=[]
@@ -666,6 +766,12 @@
       dirty=null
     }
     if (reorder || !dirty) {
+      if (state.unseen) for (const row of state.unseen) {
+        if (!row.isConnected || !list.contains(row)) {
+          state.clockObserver.unobserve(row)
+          state.unseen.delete(row)
+        }
+      }
       // A long scroll can recycle loaded images before the next idle slot.
       for (const box of photoQueue.keys()) if (!box.isConnected) photoQueue.delete(box)
       // Never search inside every old bubble just to find its outer row.
@@ -725,6 +831,7 @@
       if (!info.fresh) continue
       info.fresh = false
       paintClock(info.wrapper,info.stamp,info.divider)
+      retryClocks(list,state,info)
       if (info.box) {
         mark(info.box,'data-tqq-out',info.own ? '' : null)
         mark(info.box,'data-tqq-reply',info.reply || null)
@@ -822,7 +929,7 @@
     if (!observed.has(list)) {
       installLens()
       observed.add(list)
-      if (!roster) lists.set(list,{cache:new WeakMap(),order:[],members:[],times:new Map()})
+      if (!roster) lists.set(list,{cache:new WeakMap(),order:[],members:[],times:new Map(),waiting:new Set()})
       const changes = new MutationObserver(records => {
         if (!roster) changedRows(list,records)
         else changedMembers(list,records)
@@ -886,6 +993,7 @@
     thumb.setAttribute('aria-hidden','true')
     thumb.setAttribute('data-tqq-speaker-face','')
     faces.set(meta.row,{source,thumb})
+    mark(meta.line,'data-tqq-avatar-state',source==='tencent' ? 'tencent' : 'local')
     meta.line.append(thumb)
   }
 
@@ -915,18 +1023,203 @@
     return tile
   }
 
+  // Never infer a QQ number from a nickname, generic UID, group ID or body.
+  // Inspect only explicitly labelled sender fields of this rendered summary.
+  function previewUin(row,line,summary,author) {
+    let number='',conflict=false
+    const type=String(row.dataset.fqChatType || row.dataset.chatType || row.dataset.fqConversationType || '').toLowerCase()
+    if (type && type!=='group' && type!=='2') return ''
+    let group=type==='group' || type==='2' || !!row.dataset.groupId || !!row.dataset.fqGroupKey ||
+      row.matches('.recent-contact-item--group,[data-fq-group="true"]')
+    function accept(value) {
+      if (typeof value!=='string' && !Number.isSafeInteger(value)) return
+      const token=String(value).trim()
+      if (!/^[1-9]\d{4,9}$/.test(token)) return
+      if (number && token!==number) conflict=true
+      number=token
+    }
+    function fromPreview(model) {
+      if (!model || typeof model!=='object') return
+      const type=String(model.chatType || model.lastMsg?.chatType || model.lastMessage?.chatType || '').toLowerCase()
+      if (type && type!=='group' && type!=='2') return
+      if (row.dataset.groupId && model.peerUin && String(model.peerUin)!==row.dataset.groupId) return
+      if (type==='group' || type==='2' || model.groupId) group=true
+      accept(model.lastSenderUin)
+      accept(model.lastMessage?.senderUin)
+      accept(model.lastMsg?.senderUin)
+    }
+    for (const node of [row,row.querySelector('.item__content'),line,summary,author]) {
+      if (!node) continue
+      const d=node.dataset
+      accept(d.fqLastSenderUin)
+      accept(d.lastSenderUin)
+      accept(d.senderUin)
+      if (node===author) accept(d.uin)
+      // Some builds expose only presentation props, with no data-* copy.
+      // No component traversal, stores, message history or account lookup.
+      try {
+        fromPreview(node)
+        accept(node.senderUin)
+        const props=viewProps(node)
+        if (!props) continue
+        fromPreview(props)
+        for (const contact of [props.recentContact,props.contact,props.session,props.item]) {
+          fromPreview(contact)
+        }
+        if (node===summary || node===author) accept(props.senderUin)
+      } catch { /* this UI build has no accessible summary props */ }
+    }
+    return group && !conflict ? number : ''
+  }
+
+  // The only remote image path in this theme. Batches start after the
+  // current chat and roster have had a frame to provide a local match.
+  function missingAvatars(view,panel) {
+    if (!allowTencentAvatars || typeof IntersectionObserver!=='function') return
+    const visible=new Set(), queued=new Set(), cache=new Map(), running=new Map()
+    const hints={
+      'no-sender-uin':'会话没有提供可用的发言人 QQ 号，已保留昵称。',
+      waiting:'正在等待发言人头像。',
+      unavailable:'腾讯头像暂时无法加载，已保留昵称。'
+    }
+    // Show a local explanation only on an intentional Option-hover, never IDs.
+    view.sessions.addEventListener('pointerover',event=>{
+      if (!event.altKey) return
+      const line=event.target.closest?.('.item__summary[data-tqq-avatar-state]')
+      const hint=line && hints[line.dataset.tqqAvatarState]
+      if (!hint || line.hasAttribute('title')) return
+      line.title=hint
+      line.addEventListener('pointerleave',()=>{
+        if (line.title===hint) line.removeAttribute('title')
+      },{once:true})
+    })
+    let scheduled=false
+    function applicable(meta) {
+      return meta?.uin && visible.has(meta.row) && view.rows.get(meta.row)===meta &&
+        sessionViews.get(panel)===view && view.sessions.contains(meta.row) &&
+        meta.row.contains(meta.line) && !meta.native && !faces.has(meta.row) &&
+        !meta.row.closest('[hidden],[aria-hidden="true"]') &&
+        view.account===(panel.dataset.accountId || document.body.dataset.accountId) &&
+        previewUin(meta.row,meta.line,meta.summary,meta.author)===meta.uin
+    }
+    function place(meta,img) {
+      if (!applicable(meta)) return
+      if (!img) { mark(meta.line,'data-tqq-avatar-state','unavailable');return }
+      const tile=thumbnail({image:new WeakRef(img),src:img.getAttribute('src')})
+      if (tile) showFace(meta,'tencent',tile)
+      else mark(meta.line,'data-tqq-avatar-state','unavailable')
+    }
+    function launch(uin,meta) {
+      const img=new Image()
+      const job={img,rows:new Set([meta.row])}
+      running.set(uin,job)
+      const timeout=window.AbortSignal?.timeout?.(10000)
+      const expire=()=>{finish(false);img.removeAttribute('src')}
+      job.cleanup=()=>{
+        img.onload=img.onerror=null
+        timeout?.removeEventListener('abort',expire)
+      }
+      // Render as a normal image; no page URL or chat text is sent.
+      img.referrerPolicy='no-referrer'
+      img.decoding='async'
+      img.fetchPriority='low'
+      const finish=ok=>{
+        if (running.get(uin)!==job) return
+        running.delete(uin)
+        job.cleanup()
+        const value=ok && img.naturalWidth && img.naturalHeight ? img : null
+        if (cache.size>=128) cache.delete(cache.keys().next().value)
+        cache.set(uin,{img:value,expires:Date.now()+(value?1800000:120000)})
+        for (const row of job.rows) {
+          const target=view.rows.get(row)
+          if (target?.uin===uin) place(target,value)
+        }
+        scheduleWork()
+      }
+      timeout?.addEventListener('abort',expire,{once:true})
+      img.onload=()=>finish(true)
+      img.onerror=()=>finish(false)
+      try { img.src='https://q1.qlogo.cn/g?b=qq&nk='+uin+'&s=40' }
+      catch { finish(false) }
+    }
+    function drain() {
+      scheduled=false
+      if (view.pending) { scheduleWork();return }
+      for (const row of queued) {
+        const meta=view.rows.get(row)
+        // Row props can arrive after the DOM node was mounted.
+        if (meta && !faces.has(row) && meta.name && !meta.native) {
+          meta.uin=previewUin(row,meta.line,meta.summary,meta.author)
+          mark(meta.line,'data-tqq-avatar-state',meta.uin?'waiting':'no-sender-uin')
+        }
+        if (!applicable(meta)) { queued.delete(row);continue }
+        const {uin}=meta,hit=cache.get(uin)
+        if (hit && hit.expires>Date.now()) {
+          queued.delete(row)
+          place(meta,hit.img)
+          continue
+        }
+        if (hit) cache.delete(uin)
+        if (running.has(uin)) running.get(uin).rows.add(row)
+        else if (running.size<3) launch(uin,meta)
+        else continue
+        queued.delete(row)
+      }
+    }
+    function scheduleWork() {
+      if (scheduled || !queued.size) return
+      scheduled=true
+      requestAnimationFrame(drain)
+    }
+    const observer=new IntersectionObserver(entries=>{
+      for (const entry of entries) {
+        const row=entry.target
+        if (entry.isIntersecting && view.rows.has(row)) { visible.add(row);queued.add(row) }
+        else { visible.delete(row);queued.delete(row) }
+      }
+      scheduleWork()
+    })
+    function remove(row) {
+      observer.unobserve(row)
+      visible.delete(row)
+      queued.delete(row)
+      for (const job of running.values()) job.rows.delete(row)
+    }
+    return {
+      change(meta,old) {
+        if (!meta.name || meta.native || faces.has(meta.row)) {
+          if (old) remove(meta.row)
+          return
+        }
+        observer.observe(meta.row)
+        if (visible.has(meta.row)) { queued.add(meta.row);scheduleWork() }
+      },
+      remove,
+      reset() {
+        for (const job of running.values()) {
+          job.cleanup()
+          job.img.removeAttribute('src')
+        }
+        observer.disconnect()
+        running.clear();cache.clear();visible.clear();queued.clear()
+      }
+    }
+  }
+
+
   function paintPreview(view,meta) {
     if (!meta?.line?.isConnected || meta.native || !meta.name) return
     const {row,group,authorKey,name}=meta
     const old=faces.get(row)
     if (old?.source==='host') return
     const byGroup=view.cache.get(group)
-    const match=byGroup?.get(authorKey ? 'k:'+authorKey : 'n:'+name)
-    if (!match) { clearFace(row); return }
+    const match=(authorKey && byGroup?.get('k:'+authorKey)) || (meta.uin && byGroup?.get('k:'+meta.uin)) ||
+      (!authorKey && !meta.uin && byGroup?.get('n:'+name))
+    if (!match) { if (old?.source!=='tencent') clearFace(row); return }
     if (old?.source===match && old.thumb.parentElement===meta.line) return
     const thumb=thumbnail(match)
     if (thumb) showFace(meta,match,thumb)
-    else clearFace(row)
+    else if (old?.source!=='tencent') clearFace(row)
   }
 
   // Merge observations from the same group only. A name collision suppresses
@@ -1027,16 +1320,18 @@
     const account=panel.dataset.accountId || document.body.dataset.accountId
     if (account!==view.account) {
       for (const entry of view.rows.values()) clearFace(entry.row)
+      view.remote?.reset()
       view.cache.clear()
       view.account=account
     }
     const preview=summary?.dataset
-    const marker=[authorKey,line?.dataset.lastSenderUid,line?.dataset.lastSenderUin,line?.dataset.lastSenderId,
+    const uin=view.remote && name && line && !native ? previewUin(row,line,summary,author) : ''
+    const marker=[uin,authorKey,line?.dataset.lastSenderUid,line?.dataset.lastSenderUin,line?.dataset.lastSenderId,
       author?.dataset.senderUid,author?.dataset.senderUin,author?.dataset.senderId,
       preview?.senderUid,preview?.senderUin,preview?.senderId,row.dataset.fqPreviewRevision].join('|')
     if (old && (old.line!==line || !!native || old.name!==clean(name) || old.marker!==marker ||
         old.group!==group || old.title!==title || faces.get(row)?.thumb.parentElement!==line)) clearFace(row)
-    const meta={row,line,name:clean(name),authorKey,group,id,title,native,active,marker}
+    const meta={row,line,name:clean(name),authorKey,group,id,title,native,active,marker,uin,summary,author}
     view.rows.set(row,meta)
     if (!old || old.title!==title || old.active!==active) view.reindex=true
     if (active && (view.active?.row===row || view.reindex)) view.active=meta
@@ -1045,6 +1340,8 @@
       if (thumb) showFace(meta,'host',thumb)
       else if (id || view.titles.get(title)===1) paintPreview(view,meta)
     }
+    if (line && !faces.has(row)) mark(line,'data-tqq-avatar-state',native?'native':!name?null:uin?'waiting':'no-sender-uin')
+    view.remote?.change(meta,old)
     if (active && view.list && (!old?.active || old.title!==title || old.name!==name || old.group!==group || old.marker!==marker))
       updateFace(view.list)
   }
@@ -1088,14 +1385,16 @@
     const panel=panelOf(list) || list
     if (sessionViews.get(panel)?.sessions===list) return
     const view={sessions:list,rows:new Map(),cache:new Map(),titles:new Map(),list:panel.querySelector('.chat-msg-area .ml-list')}
+    sessionViews.get(panel)?.remote?.reset()
     sessionViews.set(panel,view)
+    view.remote=missingAvatars(view,panel)
     function reindex(){
       if (!view.reindex) return
       view.reindex=false
       view.titles.clear()
       let active=null,count=0
       for (const [row,meta] of view.rows) {
-        if (!list.contains(row)) { clearFace(row); view.rows.delete(row); continue }
+        if (!list.contains(row)) { view.remote?.remove(row); clearFace(row); view.rows.delete(row); continue }
         if (meta.title) view.titles.set(meta.title,(view.titles.get(meta.title) || 0)+1)
         if (meta.active) { active=meta; count++ }
       }
@@ -1103,7 +1402,7 @@
       for (const meta of view.rows.values()) {
         if (!meta.id && meta.title && view.titles.get(meta.title)>1) {
           view.cache.delete(meta.group)
-          if (faces.get(meta.row)?.source!=='host') clearFace(meta.row)
+          if (!['host','tencent'].includes(faces.get(meta.row)?.source)) clearFace(meta.row)
         } else if (!faces.has(meta.row)) paintPreview(view,meta)
       }
       if (view.active && view.list) updateFace(view.list)

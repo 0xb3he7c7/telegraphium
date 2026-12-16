@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.22",
+  "version": "0.4.23",
   "type": "theme",
-  "description": "采用 Telegram 风格的独立导航、会话列表和悬浮标题栏。悬停左上方的账号头像可访问原有资料与天气。仅可见群聊本地缺图且有明确发言人 QQ 号时向腾讯补图。",
+  "description": "右下角未读数字和上下跳转、双人联系人图标、侧栏点击区对齐及单发表情时间排版。发言人头像优先本地，可见群聊缺图且有明确个人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

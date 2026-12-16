@@ -284,6 +284,7 @@
   const isClockField=key=>key!=='data-time' && key!=='data-timestamp' && CLOCK_ATTRS.includes(key)
   // Collect structural hints in one walk. Avoid a dozen independent queries
   // over each incoming row, and never parse a quoted user's text as metadata.
+  const soloEmoji=/^(?:\p{Regional_Indicator}{2}|[0-9#*]\ufe0f?\u20e3|\p{Extended_Pictographic}\ufe0f?\p{Emoji_Modifier}?(?:\u200d\p{Extended_Pictographic}\ufe0f?\p{Emoji_Modifier}?)*)$/u
   function rowHints(row) {
     const hints={times:[]}
     const walker=document.createTreeWalker(row,NodeFilter.SHOW_ELEMENT)
@@ -294,7 +295,10 @@
       if (!hints.divider && (part==='time-divider' || part==='unread-divider' ||
           /(?:^|\s)(?:message__timestamp|unread-divider|unread-marker|message-unread-line)(?:\s|$)/.test(classes))) hints.divider=node
       if (part==='quote-title' || /(?:^|\s)reply-title(?:\s|$)/.test(classes)) hints.quote ||= node
+      if (node.tagName==='VIDEO' || part==='video' || /(?:^|\s)(?:video-element|short-video-element|mix-message__container--video)(?:\s|$)/.test(classes)) hints.video=true
       if (part==='image' || /(?:^|\s)pic-element(?:\s|$)/.test(classes)) hints.media=true
+      if ((part==='text' || node.classList.contains('text-normal')) && node.childNodes.length===1 &&
+          node.firstChild.nodeType===3 && node.firstChild.length<=32 && soloEmoji.test(node.firstChild.nodeValue.trim())) hints.sticker=true
       if (part==='sticker' || /(?:^|\s)(?:market-face|market-face-element|face-element|face-element--big|face-element--large|big-face-element|big-emoji|mix-message__container--market-face|mix-message__container--face)(?:\s|$)/.test(classes)) hints.sticker=true
       if (part==='message-time' || node.tagName==='TIME' ||
           /(?:^|\s)(?:only-time|message-time|msg-time|message__time|message-container__time|timestamp|user-name__time|message__time-info|time)(?:\s|$)/.test(classes) ||
@@ -920,6 +924,15 @@
   const photoState = new WeakMap()
   const imageNode = '.pic-element,[data-fq-part="image"]'
   const notPhoto = '.reply-element,.reply-message__inner,.file-element,.normal-file,.ark-msg-content-container,.forward-msg,.rich-ui-app-container,.face-element,video,[data-fq-part="quote"],[data-fq-part="card"],.text-normal:not(:empty),.text-element:not(:empty),[data-fq-part="text"]:not(:empty),[data-fq-part="text-normal"]:not(:empty)'
+  function videoOnly(root) {
+    if (!root || root.querySelector('.reply-element,.reply-message__inner,.normal-file,.forward-msg,.text-element--at,.text-normal:not(:empty),[data-fq-part="quote"]')) return false
+    const clips=root.querySelectorAll('.video-element,.short-video-element,[data-fq-part="video"],video')
+    if (!clips.length) return root.classList.contains('mix-message__container--video')
+    const first=clips[0]
+    for (const clip of clips) if (!first.contains(clip)) return false
+    for (const pic of root.querySelectorAll(imageNode)) if (!first.contains(pic)) return false
+    return true
+  }
   function singlePhoto(body) {
     if (!body || !body.querySelector(imageNode) || body.querySelector(notPhoto)) return null
     const pics = [...body.querySelectorAll(imageNode)].filter(e => !e.parentElement.closest(imageNode))
@@ -987,14 +1000,22 @@
     scheduleTrims()
   }
 
-  function fitPhoto(box, pic, payload) {
+  function fitPhoto(box, pic, payload, video) {
     if (!box) return
     const face = '.market-face-element,.face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji,[data-fq-part="sticker"]'
-    const sticker = !pic && payload &&
+    const plain=!pic && !video && payload &&
+      !payload.querySelector('.text-element--at,.reply-element,.reply-message__inner,.normal-file,.file-element,.pic-element,[data-fq-part="quote"],[data-fq-part="card"]')
+    const text=plain ? payload.textContent.trim() : ''
+    const glyph=plain && text.length<=32 && soloEmoji.test(text)
+    const sticker=plain && (glyph || (
       (payload.matches('.mix-message__container--market-face,.mix-message__container--face') || payload.querySelector(face)) &&
-      !payload.querySelector('.text-element--at,.reply-element,.reply-message__inner,.normal-file,.file-element,.pic-element,[data-fq-part="quote"],[data-fq-part="card"]') &&
-      ![...payload.querySelectorAll('.text-normal,.text-element')].some(node => !node.closest(face) && node.textContent.trim())
-    mark(box,'data-tqq-photo',pic?'single':sticker?'sticker':null)
+      ![...payload.querySelectorAll('.text-normal,.text-element')].some(node=>!node.closest(face) && node.textContent.trim())))
+    const small=sticker && !payload.classList.contains('mix-message__container--market-face') &&
+      !payload.querySelector('.market-face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji') &&
+      (glyph || payload.querySelectorAll('.face-element').length===1 || payload.classList.contains('mix-message__container--face'))
+    mark(box,'data-tqq-emoji',small ? '' : null)
+    mark(box,'data-tqq-video',video?'':null)
+    mark(box,'data-tqq-photo',pic || video?'single':sticker?'sticker':null)
     const img=pic?.matches('img') ? pic : pic?.querySelector('img')
     const src=img?.getAttribute('src') || img?.currentSrc
     const last=photoState.get(box)
@@ -1067,7 +1088,7 @@
       else if (c.contains('message-tips') || p==='message-actions') tips=node
       else if (c.contains('avatar-span') || c.contains('avatar-native') || c.contains('message-container__avatar') || p==='avatar') avatar=node
     }
-    const {divider,notice,times,quote,media,sticker}=rowHints(el)
+    const {divider,notice,times,quote,media,sticker,video}=rowHints(el)
     if (!wrapper || notice || el.matches(NOTICE)) return {el,box,wrapper,divider}
     payload=wrapper.getElementsByClassName('msg-content-container')[0]
     const own = box.classList.contains('message-container--self') || box.classList.contains('message-container--align-right') ||
@@ -1075,7 +1096,8 @@
       !payload?.classList.contains('container--others') && (box.dataset.fqDirection==='out' || el.dataset.fqDirection==='out'))
     const forward=wrapper.firstElementChild?.classList.contains('forward-msg') ||
       (payload && (payload.classList.contains('forward-msg') || payload.firstElementChild?.classList.contains('forward-msg')))
-    const info={el,box,wrapper,divider,own,payload,name,tips,forward,sticker,pic:media && !forward ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
+    const clip=video && !forward && videoOnly(payload || wrapper)
+    const info={el,box,wrapper,divider,own,payload,name,tips,forward,sticker,video:clip,pic:media && !forward && !clip ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
     info.stamp=clock(info,previous,state,times)
     if (previous && previous.id===info.id && previous.payload===payload) {
       info.clockChecked=previous.clockChecked
@@ -1198,7 +1220,7 @@
         paintClock(info.wrapper,info.stamp,info.divider,info.estimate)
         if (info.tips) {
           const label=info.stamp?.label || info.estimate
-          const reaction=!info.own && !info.pic && label && info.tips.querySelector('.reaction-item,.reaction-item-bg')
+          const reaction=!info.own && !info.pic && !info.video && label && info.tips.querySelector('.reaction-item,.reaction-item-bg')
           mark(info.tips,'data-tqq-reaction-time',reaction ? label : null)
         }
         info.clockChanged=false
@@ -1216,7 +1238,7 @@
       }
       if (info.tail) mark(info.tail,'data-tqq-reserve-clock','')
       if (info.clockNode) mark(info.clockNode,'data-tqq-native-clock','')
-      if (info.pic || info.sticker || info.box?.hasAttribute('data-tqq-photo')) fitPhoto(info.box,info.pic,info.payload)
+      if (info.pic || info.sticker || info.video || info.box?.hasAttribute('data-tqq-photo')) fitPhoto(info.box,info.pic,info.payload,info.video)
       mark(el,'data-tqq-name-color',current?.own ? null : nameTint(current?.sender))
       paintLabel(el,current?.label)
     }
@@ -1354,7 +1376,16 @@
   const clean = text => text?.replace(/[\u200b\u200e\u200f\ufeff]/g,'').trim() || ''
   function sessionName(row) {
     // The outer [name] often contains both the group name and its time.
-    return comparableTitle(titleKey(previewTitle(row)))
+    const title=previewTitle(row)
+    const info=row.querySelector('.item__info')
+    if (info && (!title || row.matches(selected))) {
+      const primary=info.querySelector('.item__title')
+      const visible=primary ? titleText(primary) : Array.from(info.childNodes,n=>
+        n.nodeType===3 || n.matches?.('img,.main-info,.rc-name,[role="img"],.text-ellipsis:not(.secondary-info)') ? titleText(n) : '').join('')
+      const key=comparableTitle(titleKey(visible))
+      if (key && (!title || onlyEmoji(key))) return key
+    }
+    return comparableTitle(titleKey(title))
   }
   const sessionViews = new WeakMap()
   const faces = new WeakMap()
@@ -2064,7 +2095,23 @@
     const area=list.closest(AREA)
     const scopes=[list,area,area?.closest('.message-panel,.aio')]
     const title=comparableTitle(titleKey(name))
-    if (view.active?.imageTitle && view.active.row.isConnected && !view.active.title && onlyEmoji(title)) {
+    // Only use a selected row's own group names, never its summary or
+    // the first visible image. A timestamp can be the only ellipsis node.
+    const active=view.active
+    if (active?.row.isConnected && active.kind!=='dm' && onlyEmoji(title) && active.title!==title) {
+      let matches=false
+      try {
+        boundRecent(active.row,item=>{
+          if (chatKind(item.chatType)==='dm') return
+          if ([item.peerName,item.groupName,item.remark].some(n=>comparableTitle(n)===title)) matches=true
+        })
+      } catch { /* Header may arrive before the session record. */ }
+      if (matches) {
+        active.title=title
+        if (!active.id) active.group='title:'+title
+      }
+    }
+    if (active?.imageTitle && active.row.isConnected && !active.title && onlyEmoji(title)) {
       view.active.title=title
       if (!view.active.group) view.active.group='title:'+title
     }
@@ -2077,7 +2124,7 @@
       if (!item.row.isConnected || item.row.closest('[hidden],[aria-hidden="true"]')) continue
       let matched=false,conflict=false
       for (const key of ['fqGroupKey','groupId','peerUid','chatId']) {
-        const id=item.row.dataset[key]
+        const id=item.row.dataset[key] || (key==='groupId' ? item.groupId : key==='peerUid' ? item.peerUid : '')
         if (!id) continue
         const other=scopes.find(el=>el?.dataset[key])?.dataset[key]
         if (!other) continue
@@ -2258,9 +2305,10 @@
         old.group!==group || old.title!==title || old.local!==hint?.local || faces.get(row)?.thumb.parentElement!==line)) clearFace(row)
     const tileKey=hint && group && authorKey && JSON.stringify([group,authorKey,uin || '',hint?.uid || ''])
     const kind=active ? selectedKind(row) : ''
-    const meta={row,line,name:clean(name),authorKey,group,id,title,imageTitle,native,active,marker,uin,summary,author,local:hint?.local,tileKey,kind}
+    const meta={row,line,name:clean(name),authorKey,group,id,title,imageTitle,native,active,marker,uin,summary,author,
+      local:hint?.local,tileKey,kind,groupId:hint?.groupId,peerUid:hint?.peerUid}
     view.rows.set(row,meta)
-    if (!old || old.group!==group || old.title!==title || old.active!==active) view.reindex=true
+    if (!old || old.group!==group || old.title!==title || old.active!==active || old.peerUid!==meta.peerUid) view.reindex=true
     if (active && (view.active?.row===row || view.reindex)) view.active=meta
     if (active || old?.active) scheduleHeading(panel)
     if (line && name && !native && !faces.has(row)) {
@@ -2281,6 +2329,19 @@
       updateFace(view.list)
   }
 
+  function numericSender(row,name,body,knownGroup) {
+    if (!/^\d{1,2}$/.test(name)) return true
+    knownGroup=knownGroup || selectedKind(row)==='group'
+    if (knownGroup && !/^\d{2}(?:\D|$)/.test(body)) return true
+    let verified=false
+    try {
+      boundRecent(row,(item,owner,cover)=>{
+        const type=chatKind(item.chatType || item.peer?.chatType || owner.chatType || cover)
+        if ((type==='group' || (!type && knownGroup)) && senderNames(item).includes(name)) verified=true
+      })
+    } catch { /* No usable summary on this mounted row. */ }
+    return verified
+  }
   const summarySlots=new WeakMap()
   function sessionPreview(row) {
     const line = row.querySelector('.item__summary')
@@ -2310,7 +2371,8 @@
         summary=fullSender([name],raw) ? raw.slice(name.length+1).trimStart() : raw
         if (preview.contains(author) && summary===raw && raw.startsWith(author.textContent.trim()))
           summary=raw.slice(author.textContent.trim().length).replace(/^[：:\s]+/,'')
-      } else if (parts && (group || parts[2]==='：' || selectedKind(row)==='group') && !/^(?:https?|ftp|草稿|文件|通知|系统消息|群公告|\d{1,2})$/i.test(namePrefix)) {
+      } else if (parts && (group || parts[2]==='：' || selectedKind(row)==='group') &&
+          !/^(?:https?|ftp|草稿|文件|通知|系统消息|群公告)$/i.test(namePrefix) && numericSender(row,namePrefix,parts[3],group)) {
         name=namePrefix
         summary=parts[3]
       }
@@ -2708,6 +2770,125 @@
     return ''
   }
 
+  // Keep the native unread action, including its accessible text and target.
+  // Observe only QQ's small jump controls, never the transcript or its scroll.
+  const tipHost='.chat-msg-area__tip--top,.chat-msg-area__tip--bottom'
+  const tipButton='.chat-msg-area__tip--top-btn,.chat-msg-area__tip--bottom-btn'
+  const jumpSelector=tipHost+','+tipButton
+  const jumpOwners=new Map()
+  let jumpFrame=false
+  function badgeNumber(button) {
+    const label=clean(button.querySelector('.content,.tip-content,.count')?.textContent) || clean(button.textContent)
+    if (/@|＠/.test(button.textContent)) return ''
+    const value=clean(label || button.getAttribute('aria-label') || button.title)
+      .replace(/\s/g,'').replace(/^[↑↓⌃⌄]+/,'')
+    const parts=value.match(/^(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)([kKmM万]?)([+＋]?)(?:条(?:新消息|未读消息|消息|未读|新訊息|未讀訊息)|未读消息|新消息|新訊息)?$/)
+    if (!parts || !Number(parts[1].replaceAll(',',''))) return ''
+    const n=Number(parts[1].replaceAll(',',''))
+    const suffix=parts[3] ? '+' : ''
+    if (parts[2]) return parts[1]+parts[2].toUpperCase()+suffix
+    const unit=n>=1000000 ? 1000000 : n>=1000 ? 1000 : 1
+    return (unit===1 ? String(n) : String(Math.floor(n*10/unit)/10)+(unit===1000?'K':'M'))+suffix
+  }
+  function clearJump(button) {
+    for (const key of ['data-tqq-jump','data-tqq-unread','data-tqq-jump-ready']) mark(button,key,null)
+    for (const prop of ['--tqq-jump-x','--tqq-jump-y']) button.style.removeProperty(prop)
+  }
+  function placeJumps() {
+    if (jumpFrame || !jumpOwners.size) return
+    jumpFrame=true
+    requestAnimationFrame(()=>{
+      jumpFrame=false
+      const groups=new Map(), writes=[]
+      for (const [host,slot] of jumpOwners) {
+        if (!host.isConnected) { slot.dispose();continue }
+        for (const button of slot.buttons) {
+          if (!button.isConnected || button.closest('[hidden],[aria-hidden="true"]')) continue
+          const rect=button.getBoundingClientRect()
+          if (!rect.width || !rect.height) continue
+          const area=slot.area
+          if (!groups.has(area)) groups.set(area,[])
+          groups.get(area).push({button,rect})
+        }
+      }
+      for (const [area,items] of groups) {
+        const box=area.getBoundingClientRect()
+        const column=area.closest('[data-tqq-conversation],.aio,.message-panel')
+        const input=column?.querySelector('.chat-input-area')
+        const field=input?.getBoundingClientRect()
+        const tool=input?.querySelector('[data-tqq-tool="'+input.dataset.tqqEnd+'"]')?.getBoundingClientRect()
+        const right=field?.width ? Math.min(field.right,box.right) : box.right-12
+        const center=tool?.width ? tool.left+tool.width/2 : right-23
+        const x=Math.min(box.right-25,Math.max(box.left+25,center))
+        let bottom=Math.min(box.bottom,field?.height ? field.top : box.bottom)-10
+        // The downward action is closest to the composer when both exist.
+        items.sort((a,b)=>Number(a.button.dataset.tqqJump==='up')-Number(b.button.dataset.tqqJump==='up'))
+        for (const {button,rect} of items) {
+          const offset=key=>parseFloat(button.style.getPropertyValue('--tqq-jump-'+key)) || 0
+          // Account for transformed QQ wrappers that establish a containing block.
+          writes.push([button,Math.round(offset('x')+x-rect.left-rect.width/2),
+            Math.round(offset('y')+bottom-rect.bottom)])
+          bottom-=rect.height+22
+        }
+      }
+      for (const [button,x,y] of writes) {
+        for (const [key,value] of [['x',x],['y',y]]) {
+          const prop='--tqq-jump-'+key
+          if (button.style.getPropertyValue(prop)!==value+'px') button.style.setProperty(prop,value+'px')
+        }
+        mark(button,'data-tqq-jump-ready','')
+      }
+    })
+  }
+  function watchJump(node) {
+    const host=node.closest(tipHost) || node
+    const area=host.closest('.chat-msg-area')
+    if (!area || host.closest('.ml-list,.ml-item,.message-content') || jumpOwners.has(host)) return
+    const slot={area,buttons:new Set()}
+    const resize=typeof ResizeObserver==='function' ? new ResizeObserver(placeJumps) : null
+    function read(records) {
+      if (!host.isConnected) return slot.dispose()
+      const nested=host.querySelectorAll(tipButton)
+      const candidates=nested.length ? nested : [host]
+      const next=new Set()
+      let layout=records?.some(r=>r.type==='attributes')
+      for (const button of candidates) {
+        if (button===host && !host.matches(tipButton) && host.querySelector('button,[role="button"],a')) continue
+        const count=badgeNumber(button)
+        if (!count) continue
+        const up=button.matches('.chat-msg-area__tip--top-btn') || (!button.matches(tipButton) && host.matches('.chat-msg-area__tip--top'))
+        mark(button,'data-tqq-jump',up ? 'up' : 'down')
+        mark(button,'data-tqq-unread',count)
+        next.add(button)
+        if (!slot.buttons.has(button)) {
+          resize?.observe(button)
+          layout=true
+        }
+      }
+      for (const button of slot.buttons) if (!next.has(button)) {
+        layout=true
+        resize?.unobserve?.(button)
+        clearJump(button)
+      }
+      slot.buttons=next
+      if (layout) placeJumps()
+    }
+    const observer=new MutationObserver(read)
+    slot.dispose=()=>{
+      observer.disconnect()
+      resize?.disconnect()
+      jumpOwners.delete(host)
+      for (const button of slot.buttons) clearJump(button)
+      placeJumps()
+    }
+    jumpOwners.set(host,slot)
+    observer.observe(host,{childList:true,characterData:true,subtree:true,attributes:true,
+      attributeFilter:['class','title','aria-label','aria-hidden','hidden']})
+    resize?.observe(area)
+    read()
+  }
+
+
   // Overlay the outer footer (it may be a separate sizing pane). Put space
   // for the final bubble in the scroll content, never in the viewport.
   function mountFooter(shell) {
@@ -2779,6 +2960,7 @@
           if (Math.abs(end-oldEnd-delta)<=2) port.scrollTop=Math.max(0,Math.min(end,previousTop+delta))
         }
         bound.reserve=reserve
+        if (jumpOwners.size) placeJumps()
       }
       const observer=new ResizeObserver(arrange)
       bound={column,foot,list,port,observer}
@@ -3003,6 +3185,10 @@
   }
 
   function findChatUI(node) {
+    if (!node.classList.contains('ml-list')) {
+      if (node.matches(jumpSelector)) watchJump(node)
+      if (node.childElementCount) node.querySelectorAll(jumpSelector).forEach(watchJump)
+    }
     if(node.matches('.chat-input-area')) mountComposer(node)
     if (!node.classList.contains('ml-list')) node.querySelectorAll('.chat-input-area').forEach(mountComposer)
     if(node.matches('.chat-header,.chat-msg-area,.ml-list') || node.querySelector('.chat-header,.chat-msg-area,.ml-list')) {
@@ -3066,6 +3252,9 @@
         continue
       }
       if (record.target.nodeType===1 && record.target.closest(LIST+', '+SESSIONS+', '+MEMBERS)) continue
+      if (jumpOwners.size && record.removedNodes.length) {
+        for (const [host,slot] of jumpOwners) if (!host.isConnected) slot.dispose()
+      }
       if (record.target.closest?.('.chat-header__contact-name,.chat-header__title')) {
         if ([...record.addedNodes,...record.removedNodes].every(n=>n.hasAttribute?.('data-tqq-group-icon') || n.hasAttribute?.('data-tqq-peer-icon'))) continue
         scheduleHeading(panelOf(record.target))

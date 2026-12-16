@@ -2120,7 +2120,7 @@
   }
 
   // Keep QQ's actual title button, menu and text. The extra icon is drawn
-  // from the selected conversation's group picture, never the speaker.
+  // from the selected conversation's own picture, never the last sender.
   const headings=new WeakMap()
   const groupCount=/\s*[(（]\s*([1-9]\d{0,6}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*[)）]\s*$/
   const headerName='.chat-header__contact-name,.chat-header__title,[data-fq-part="chat-title"]'
@@ -2136,9 +2136,12 @@
   function syncHeading(panel,view) {
     const chat=currentList(panel,view.list),label=chat && currentLabel(panel,chat)
     if (chat) syncChatKind(chat)
-    if (!label || chat.hasAttribute('data-tqq-private')) return clearHeading(panel)
-    const {name,count,amount}=groupTitle(label)
-    const meta=sessionForChat(view,chat,name)
+    if (!label) return clearHeading(panel)
+    const direct=chat.hasAttribute('data-tqq-private')
+    if (direct && !desktop?.aside.contains(view.sessions)) return clearHeading(panel)
+    const {name,count,amount}=direct ? {name:titleKey(label.textContent)} : groupTitle(label)
+    const selectedPeer=view.active?.kind!=='group' && view.active?.row.isConnected && dmTitleMatches(label,view.active.title)
+    const meta=direct ? (selectedPeer ? view.active : null) : sessionForChat(view,chat,name)
     const type=(chat.closest(TYPE) || meta?.row)?.dataset
     const kind=chatKind(type?.fqChatType || type?.chatType || type?.fqConversationType)
     const prev=headings.get(panel)
@@ -2147,19 +2150,21 @@
     const title=comparableTitle(name)
     // Keep one rendered icon for the open conversation even after its
     // virtual row is unmounted. Do not retain its row or the full image.
-    const keep=prev?.icon && prev.account===account && prev.title===title &&
+    const keep=prev?.icon && prev.direct===direct && prev.account===account && prev.title===title &&
       (room ? room===prev.room : !prev.room && prev.chat===chat) &&
       (meta ? meta.group===prev.group : !view.active && !view.titles?.has(title))
     const groupMarkers=!!chat.getElementsByClassName('group-member-label').length ||
       !!chat.getElementsByClassName('group-title').length
-    if (!name || !Number.isSafeInteger(amount) || amount<1 ||
-        (kind && kind!=='group' && kind!=='2') ||
-        (!kind && !count && !groupMarkers && !meta && !keep))
+    if (direct) {
+      if (!name || (!meta && !keep) || kind==='group' ||
+          (meta?.id && room && meta.id!==room)) return clearHeading(panel)
+    } else if (!name || !Number.isSafeInteger(amount) || amount<1 ||
+        (kind && kind!=='group') || (!kind && !count && !groupMarkers && !meta && !keep)) {
       return clearHeading(panel)
-    const caption=amount.toLocaleString('en-US')+' 位成员'
-    if (prev && (prev.label!==label || prev.count!==count)) clearHeading(panel)
-    mark(label,'data-tqq-group-name',name)
-    mark(label,'data-tqq-members',caption)
+    }
+    if (prev && (prev.direct!==direct || prev.label!==label || prev.count!==count)) clearHeading(panel)
+    mark(label,'data-tqq-group-name',direct ? null : name)
+    mark(label,'data-tqq-members',direct ? null : amount.toLocaleString('en-US')+' 位成员')
     if (count && !label.contains(count)) mark(count,'data-tqq-count-inline','')
     const src=meta?.row.querySelector('.item__avatar,.item__content > .avatar-span,.item__content > .avatar-native,.item__content > .group-icon,.item__content > [data-fq-part="avatar"]')
     const image=src && (src.matches('img,canvas') ? src : src.querySelector('img:not(.avatar-pendant,.avatar-decoration),canvas'))
@@ -2176,7 +2181,10 @@
       icon=thumbnail({src:url,image:image ? new WeakRef(image) : null,ready:!!image?.naturalWidth},64)
     }
     if (!icon && keep) {
-      if (prev.icon.parentElement!==label) label.append(prev.icon)
+      if (prev.icon.parentElement!==label) {
+        if (direct) label.prepend(prev.icon)
+        else label.append(prev.icon)
+      }
       if (prev.label!==label || prev.count!==count || prev.chat!==chat)
         headings.set(panel,{...prev,label,count,chat})
       return
@@ -2184,11 +2192,12 @@
     prev?.icon?.remove()
     if (icon) {
       icon.setAttribute('aria-hidden','true')
-      icon.setAttribute('data-tqq-group-icon','')
-      label.append(icon)
+      icon.setAttribute(direct ? 'data-tqq-peer-icon' : 'data-tqq-group-icon','')
+      if (direct) label.prepend(icon)
+      else label.append(icon)
     }
     const canvas=image?.tagName==='CANVAS' ? new WeakRef(image) : null
-    headings.set(panel,{label,count,account,room,chat,group:meta?.group,title,url,icon,canvas})
+    headings.set(panel,{label,count,account,room,chat,group:meta?.group,title,url,icon,canvas,direct})
   }
   function scheduleHeading(panel) {
     const view=panel && sessionViews.get(panel)
@@ -2889,7 +2898,74 @@
   // Choose the stylesheet at shell changes, not at every recycled message.
   // The old html:has([data-fq-region]) selectors invalidated the entire
   // transcript when the bridge annotated even one incoming subtree.
-  const shellSelector='.two-col-layout__aside,.chat-msg-area,.contact-layout,.chat-input-area,.chat-header,.message-panel,[data-fq-region="main-layout"],[data-fq-region="message-area"],[data-fq-region="contact-list"]'
+  // Resize the window chrome only when the native column changes width.
+  // Keep QQ's buttons, drag targets and resizable contact list in their DOM.
+  let desktop
+  function syncDesktop() {
+    const rail=document.querySelector('.global-container .container-sidebar.sidebar')
+    const frame=rail?.closest('.global-container')
+    const content=rail?.closest('.container-content')
+    const aside=content?.querySelector('.two-col-layout__aside')
+    const top=frame?.querySelector('.topbar-content')
+    const band=top && branch(frame,top)
+    const controls=document.querySelector('.window-title-bar--app.window-title-bar--mac.window-title-bar--ghost')
+    const page=aside?.querySelector('.recent-contact') ? '聊天' : '联系人'
+    if (desktop && desktop.top===top) {
+      mark(top,'data-tqq-page-name',page)
+      mark(desktop.rail,'data-tqq-nav-page',page)
+    }
+    if (desktop && desktop.aside===aside && desktop.top===top && desktop.rail===rail && desktop.controls===controls) return
+    desktop?.dispose()
+    desktop=null
+    if (!aside || !band || !controls || band.contains(rail) || !top.querySelector('.topbar-profile') ||
+        !rail.querySelector('.sidebar-nav') || typeof ResizeObserver!=='function') return
+    const labels=new Map([['消息','所有聊天'],['聊天','所有聊天'],['联系人','联系人'],['空间','空间'],['QQ空间','空间'],['更多','更多']])
+    const buttons='.sidebar__nav .nav-item,.sidebar__nav .nav-item-activator'
+    function labelButtons() {
+      for (const el of rail.querySelectorAll(buttons)) {
+        if (el.parentElement.closest(buttons)) continue
+        const node=el.querySelector('[aria-label],[title]')
+        const caption=[el.getAttribute('aria-label'),el.title,node?.getAttribute('aria-label'),node?.getAttribute('title')]
+          .map(value=>labels.get(value?.replace(/\s*[(（]?\d+\+?[)）]?\s*$/,'').trim())).find(Boolean)
+        mark(el,'data-tqq-nav-caption',caption || null)
+      }
+    }
+    const navChanges=new MutationObserver(labelButtons)
+    navChanges.observe(rail,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-label','title']})
+    labelButtons()
+    const html=document.documentElement
+    const resize=new ResizeObserver(entries=>{
+      for (const entry of entries) {
+        if (!aside.isConnected || desktop?.aside!==aside) return
+        const width=entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect?.width
+        if (!Number.isFinite(width)) return
+        const value=Math.round(width)+'px'
+        if (html.style.getPropertyValue('--tqq-list-width')!==value) html.style.setProperty('--tqq-list-width',value)
+        mark(html,'data-tqq-desktop',width>=220 ? '' : null)
+      }
+    })
+    mark(top,'data-tqq-page-name',page)
+    mark(rail,'data-tqq-nav-page',page)
+    mark(band,'data-tqq-window-band','')
+    mark(aside,'data-tqq-window-list','')
+    mark(controls,'data-tqq-window-controls','')
+    resize.observe(aside)
+    desktop={rail,aside,top,controls,dispose(){
+      resize.disconnect()
+      navChanges.disconnect()
+      for (const el of rail.querySelectorAll('[data-tqq-nav-caption]')) mark(el,'data-tqq-nav-caption',null)
+      mark(top,'data-tqq-page-name',null)
+      mark(rail,'data-tqq-nav-page',null)
+      mark(band,'data-tqq-window-band',null)
+      mark(aside,'data-tqq-window-list',null)
+      mark(controls,'data-tqq-window-controls',null)
+      html.style.removeProperty('--tqq-list-width')
+      mark(html,'data-tqq-desktop',null)
+    }}
+  }
+
+
+  const shellSelector='.container-sidebar,.sidebar-nav,.topbar-content,.topbar-profile,.window-title-bar--app,.recent-contact,.two-col-layout__aside,.chat-msg-area,.contact-layout,.chat-input-area,.chat-header,.message-panel,[data-fq-region="main-layout"],[data-fq-region="message-area"],[data-fq-region="contact-list"]'
   const nativeLayout=[
     '.two-col-layout__aside','.chat-msg-area:not([data-fq-region="message-list"])',
     '.chat-input-area .chat-func-bar','.chat-header .chat-header__title','.contact-layout',
@@ -2907,6 +2983,7 @@
     const native=marked && document.querySelector(nativeLayout)
     mark(html,'data-tqq-native',native ? '' : null)
     mark(html,'data-tqq-flat',marked && !native ? '' : null)
+    syncDesktop()
     const hosts=new Set(),parents=new Set()
     for (const area of document.getElementsByClassName('chat-msg-area')) {
       for (const selector of ['.aio','.two-col-layout','.message-panel']) {
@@ -2990,7 +3067,7 @@
       }
       if (record.target.nodeType===1 && record.target.closest(LIST+', '+SESSIONS+', '+MEMBERS)) continue
       if (record.target.closest?.('.chat-header__contact-name,.chat-header__title')) {
-        if ([...record.addedNodes,...record.removedNodes].every(n=>n.hasAttribute?.('data-tqq-group-icon'))) continue
+        if ([...record.addedNodes,...record.removedNodes].every(n=>n.hasAttribute?.('data-tqq-group-icon') || n.hasAttribute?.('data-tqq-peer-icon'))) continue
         scheduleHeading(panelOf(record.target))
         const view=sessionViews.get(panelOf(record.target))
         if (view?.list) updateFace(view.list)

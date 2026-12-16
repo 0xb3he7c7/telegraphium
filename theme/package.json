@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.21",
+  "version": "0.4.22",
   "type": "theme",
-  "description": "私聊隐藏双方气泡头像并收起占位，按实际发送状态显示对勾。群名片支持中英文冒号，优先匹配本地头像，仅在缺图且会话提供个人 QQ 号时向腾讯补图。",
+  "description": "采用 Telegram 风格的独立导航、会话列表和悬浮标题栏。悬停左上方的账号头像可访问原有资料与天气。仅可见群聊本地缺图且有明确发言人 QQ 号时向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

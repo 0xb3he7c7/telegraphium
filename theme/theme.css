@@ -1,5 +1,5 @@
 /*
- * telegraphium 0.4.12  |  Telegram for macOS visual treatment for Mac QQ
+ * telegraphium  |  Telegram for macOS visual treatment for Mac QQ
  * Local styling. display.js groups adjacent rows and defines the glass effect.
  * Repeated region labels can occur on many different semantic parts.
  * Scope geometry locally. Do not broadcast layout variables to every label.
@@ -9,6 +9,7 @@
   --tqq-accent: #2481cc;
   --tqq-active: #4c91c7;
   --tqq-paper: #ffffff;
+  --tqq-frame: #f3f6f9;
   --tqq-ink: #131414;
   --tqq-meta: #676d73;
   --tqq-link: #146daf;
@@ -57,6 +58,7 @@
   --tqq-accent: #62b4ff;
   --tqq-active: #336a98;
   --tqq-paper: #202933;
+  --tqq-frame: #1c2732;
   --tqq-name-red: #ff827b;
   --tqq-name-amber: #ecac65;
   --tqq-name-violet: #ba91ff;
@@ -205,6 +207,36 @@
 }
 
 
+
+/* Main window only. The transparent macOS title bar owns drag targets,
+   while the profile and navigation sit on the surface underneath it. */
+html[data-tqq-native] body .global-container {
+  background: var(--tqq-frame) !important;
+
+  & > .dark-mode-overlay {
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+
+  & :is(.container-topbar,.topbar,.topbar-content,.container-sidebar,.container-content > .sidebar) {
+    --brand_standard: var(--tqq-accent);
+    --text_primary: var(--tqq-ink);
+    --text_secondary: var(--tqq-meta);
+    background: var(--tqq-frame) !important;
+    color: var(--tqq-nav-ink);
+  }
+
+  & :is(.container-sidebar,.container-content > .sidebar) {
+    box-shadow: inset -1px 0 var(--tqq-hair) !important;
+  }
+
+  & :is(.container-sidebar,.container-content > .sidebar) :is(.sidebar-nav,.sidebar-wrapper,.sidebar__nav,.sidebar__menu),
+  & .topbar-content > .topbar-profile,
+  & .window-title-bar--app.window-title-bar--ghost {
+    background: transparent !important;
+  }
+}
 
 /* Native view: protect host controls, handle redundant region markers. */
 :where(html[data-tqq-native]) {
@@ -4035,6 +4067,318 @@ html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) :i
   }
 }
 
+
+
+body .chat-header [data-tqq-peer-icon] { display: none !important; }
+
+/* Desktop chat window. Leave compact windows and standalone panels intact. */
+@media (min-width: 820px) and (min-height: 520px) {
+  html[data-tqq-native][data-tqq-desktop] {
+    --tqq-rim-gap: 8px;
+    --tqq-rail-width: 82px;
+    --tqq-list-left: calc(var(--tqq-rail-width) + 2 * var(--tqq-rim-gap));
+    --tqq-frame: #edf2f6;
+    --tqq-rail: #f8fafc;
+    --tqq-list: #fff;
+    --tqq-line: #dce4ec;
+    --tqq-panel-stroke: inset 0 0 0 1px var(--tqq-line);
+    --tqq-toolbar: rgb(252 254 255 / 80%);
+    --tqq-focus-blue: #187eca;
+    &:is(.q-theme-tokens-dark,[q-theme="dark"]), &:has(> body:is(.q-theme-tokens-dark,[q-theme="dark"])) {
+      --tqq-frame: #101820;
+      --tqq-rail: #1e2a36;
+      --tqq-list: #18232f;
+      --tqq-line: #2c3946;
+      --tqq-toolbar: rgb(39 51 63 / 89%);
+      --tqq-focus-blue: #2ea6ff;
+    }
+    & body .global-container {
+      & [data-tqq-window-band]:not(.topbar-content) {
+        position: absolute !important;
+        inset: 0 0 auto !important;
+        height: 0 !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: visible !important;
+        background: transparent !important;
+        z-index: 12;
+      }
+      & .container-content {
+        box-sizing: border-box;
+        margin: 0 !important;
+        padding: 0 0 0 var(--tqq-rim-gap) !important;
+        height: 100% !important;
+        min-height: 0;
+        flex: 1 1 auto;
+        border-radius: 0 !important;
+        background: var(--tqq-frame) !important;
+      }
+      & :is(.message-panel,.two-col-layout) {
+        background: var(--tqq-frame) !important;
+      }
+      & .container-content-view {
+        flex: 1 1 auto !important;
+        min-width: 0;
+      }
+      & .container-sidebar.sidebar, & [data-tqq-window-list] {
+        box-sizing: border-box !important;
+        height: calc(100% - 16px) !important;
+        margin-block: var(--tqq-rim-gap) !important;
+        border-radius: 20px !important;
+        border-color: transparent !important;
+        box-shadow: var(--tqq-panel-stroke) !important;
+      }
+      & .container-sidebar.sidebar {
+        width: var(--tqq-rail-width) !important;
+        min-width: var(--tqq-rail-width) !important;
+        max-width: var(--tqq-rail-width) !important;
+        flex: 0 0 var(--tqq-rail-width) !important;
+        padding: 26px 0 4px !important;
+        margin-inline: 0 var(--tqq-rim-gap) !important;
+        background: var(--tqq-rail) !important;
+        --brand_standard: var(--tqq-focus-blue);
+        & :is(.sidebar-nav,.sidebar-wrapper,.sidebar__nav) { width: 100% !important; box-sizing: border-box; }
+        & :is(.sidebar-nav,.sidebar-wrapper) { height: 100% !important; }
+        & .sidebar__nav { align-items: center; }
+        &[data-tqq-nav-page="聊天"] [data-tqq-nav-caption="所有聊天"],
+        &[data-tqq-nav-page="联系人"] [data-tqq-nav-caption="联系人"] {
+          color: var(--tqq-focus-blue) !important;
+        }
+        & .sidebar__nav :is(.nav-item,.nav-item-activator) {
+          -webkit-app-region: no-drag;
+          & .q-icon > svg { width: 25px; height: 25px; }
+        }
+        & [data-tqq-nav-caption] {
+          /* Keep the native target and unread badges above the decorative glyph. */
+          --tqq-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 26'%3E%3Cpath d='M2 6.8A3.8 3.8 0 0 1 5.8 3h4.4c1.7 0 2.6.6 3.5 1.9l.9 1.2h8.2c1.8 0 3.2 1.4 3.2 3.1V10H2zm0 4.8h24v9a3.4 3.4 0 0 1-3.4 3.4H5.4A3.4 3.4 0 0 1 2 20.6z'/%3E%3C/svg%3E");
+          position: relative !important;
+          box-sizing: border-box;
+          width: 70px !important;
+          height: 68px !important;
+          flex: none !important;
+          padding: 0 !important;
+          margin: 0 auto !important;
+          border-radius: 14px !important;
+          color: var(--tqq-nav-ink);
+          &::before, &::after {
+            display: block;
+            position: absolute;
+            pointer-events: none;
+            opacity: 1;
+          }
+          &::before {
+            content: "";
+            inset: 10px auto auto calc(50% - 14px);
+            width: 28px;
+            height: 26px;
+            background: currentColor;
+            mask: var(--tqq-glyph) center / contain no-repeat;
+          }
+          &::after {
+            content: attr(data-tqq-nav-caption);
+            inset: auto 0 10px;
+            text-align: center;
+            font: 500 10.5px/14px var(--tqq-type);
+            white-space: nowrap;
+          }
+          & :is(svg,img):not(.q-badge *,.unread-count *) { opacity: 0 !important; }
+          &:is(.active,.selected,.nav-item--active,.nav-item--selected,[aria-selected="true"],[aria-current="page"]) {
+            color: var(--tqq-focus-blue) !important;
+          }
+        }
+        & [data-tqq-nav-caption="所有聊天"] {
+          --tqq-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 26'%3E%3Cpath d='M10.6 1.2C5.1 1.2.6 5.3.6 10.7c0 3.1 1.5 5.8 4.1 7.6L3 22.2l5.2-2.1c.8.2 1.6.3 2.4.3 5.6 0 10-4.1 10-9.7s-4.4-9.5-10-9.5zM20 4.9c1.6 1.7 2.3 3.8 2.3 6.2 0 5.6-4.7 10.2-10.3 10.7a10 10 0 0 0 7.9 1.3l5.3 2-1.6-4.1c2.6-1.9 3.8-4.6 3.8-7.3 0-4.2-3.1-7.9-7.4-8.8z'/%3E%3C/svg%3E");
+          @media (min-height: 605px) { margin-bottom: 28px !important; }
+        }
+        & :is(.func-menu__item,.sidebar__lower button) svg:not(.q-badge *) {
+          width: 22px !important;
+          height: 22px !important;
+        }
+        & .func-menu-more-component {
+          position: relative;
+          & > svg, & .q-icon > svg { opacity: 0; }
+          &::before {
+            content: "";
+            width: 26px;
+            height: 24px;
+            position: absolute;
+            inset: 50% auto auto 50%;
+            transform: translate(-50%,-50%);
+            pointer-events: none;
+            background: currentColor;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 24'%3E%3Cpath d='M1 5h9m7 0h8M1 12h5m6 0h13M1 19h14m6 0h4' stroke='black' stroke-width='1.9' stroke-linecap='round'/%3E%3Cg fill='none' stroke='black' stroke-width='1.9'%3E%3Ccircle cx='13.5' cy='5' r='2.6'/%3E%3Ccircle cx='9' cy='12' r='2.6'/%3E%3Ccircle cx='18' cy='19' r='2.6'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+          }
+        }
+      }
+
+      & [data-tqq-window-list] {
+        --tqq-paper: var(--tqq-list);
+        --tqq-active: #3d6da1;
+        & .recent-contact-item .item__content {
+          padding-inline: 9px !important;
+          column-gap: 10px !important;
+          &::after { left: 69px !important; }
+          & > :is(.item__avatar,.avatar-span,.avatar-native,[data-fq-part="avatar"]) {
+            flex: 0 0 50px !important;
+            margin: 0 !important;
+            &, & :is(.avatar,.avatar-native), & img:not(.avatar-decoration,.avatar-pendant,.q-badge *) {
+              width: 50px !important;
+              height: 50px !important;
+              max-width: none !important;
+              max-height: none !important;
+              border-radius: 50%;
+              object-fit: cover;
+            }
+          }
+          & .item__title .main-info { font: 500 14px/18px var(--tqq-type) !important; }
+          & .item__title .secondary-info { font: 400 11.5px/16px var(--tqq-type) !important; }
+          & .item__summary[data-tqq-speaker] {
+            &:has([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]),
+            &[data-tqq-avatar-state="waiting"] { --tqq-author-inset: 23px; }
+            & :is([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) {
+              width: 17px;
+              height: 17px;
+            }
+          }
+        }
+        padding-block-start: 46px !important;
+        background: var(--tqq-list) !important;
+        & > .recent-contact {
+          height: 100% !important;
+          box-sizing: border-box;
+          border-radius: 0 0 20px 20px;
+          border-inline: 1px solid var(--tqq-line);
+          border-bottom: 1px solid var(--tqq-line);
+        }
+        & :is(.main-search__search-input,.contact-top-bar .search-content) {
+          border-radius: 999px !important;
+          background: var(--tqq-list) !important;
+          box-shadow: inset 0 0 0 1px var(--tqq-line) !important;
+          &:focus-within { box-shadow: inset 0 0 0 1px var(--tqq-focus-blue) !important; }
+        }
+        & .main-search__search-input .q-search__input { background: transparent !important; }
+        & .contact-adder-btn { color: var(--tqq-focus-blue) !important; }
+      }
+      & .topbar-content {
+        position: fixed !important;
+        inset: 8px auto auto var(--tqq-list-left) !important;
+        width: var(--tqq-list-width) !important;
+        height: 46px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        background: transparent !important;
+        overflow: visible !important;
+        z-index: 12;
+        pointer-events: none;
+        &::before {
+          content: attr(data-tqq-page-name);
+          position: absolute;
+          left: 50%;
+          top: 0;
+          transform: translateX(-50%);
+          padding-right: 25px;
+          color: var(--tqq-ink);
+          font: 500 14px/46px var(--tqq-type);
+          background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%232ea6ff' d='M10 0.9l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L10 15.5l-5.7 2.9 1.1-6.3L.8 7.6l6.4-.9z'/%3E%3C/svg%3E") right center / 19px 19px no-repeat;
+        }
+        & .topbar-profile {
+          position: absolute;
+          box-sizing: border-box;
+          inset: 3px auto auto 7px;
+          display: flex;
+          align-items: center;
+          width: 36px !important;
+          min-width: 0 !important;
+          max-width: min(660px,75vw);
+          flex: none !important;
+          height: 40px !important;
+          padding: 0 6px !important;
+          gap: 8px;
+          overflow: hidden !important;
+          white-space: nowrap;
+          border-radius: 20px;
+          pointer-events: auto;
+          -webkit-app-region: no-drag;
+          & > * { flex-shrink: 0; }
+          & .user-profile-card__avatar { margin: 0 !important; width: 24px !important; }
+          &:hover, &:focus-within {
+            width: max-content !important;
+            min-width: 200px !important;
+            padding-inline-end: 15px !important;
+            background: var(--tqq-rail) !important;
+            box-shadow: var(--tqq-panel-stroke),0 5px 15px #07182724;
+          }
+        }
+      }
+    }
+    & [data-tqq-window-controls] {
+      position: fixed !important;
+      inset: 0 auto auto 0 !important;
+      width: calc(var(--tqq-list-left) + var(--tqq-list-width)) !important;
+      height: 44px !important;
+      background: transparent !important;
+      pointer-events: none !important;
+      -webkit-app-region: drag;
+      z-index: 11;
+      & .window-control-area {
+        position: absolute !important;
+        inset: 11px 4px auto auto !important;
+        pointer-events: auto !important;
+        -webkit-app-region: no-drag;
+      }
+    }
+    & body .global-container .aio .chat-header.panel-header:has(> .panel-header__title):has(> .panel-header__action) {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 40px !important;
+      height: 40px !important;
+      padding: 0 !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      & > :is(.panel-header__title,.panel-header__action) {
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+        height: 40px !important;
+        border-radius: 20px;
+        background: var(--tqq-toolbar) !important;
+        backdrop-filter: var(--tqq-frost) !important;
+        box-shadow: inset 0 0 0 .5px var(--tqq-rim), inset 0 1px 1px var(--tqq-shine);
+      }
+      & > .panel-header__title {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 0 12px !important;
+        &:has([data-tqq-group-icon],[data-tqq-peer-icon]) { padding-left: 4px !important; }
+        & .chat-header__contact-name:has(> [data-tqq-peer-icon]) {
+          display: flex !important;
+          align-items: center;
+          gap: 8px;
+          font: 500 14px/18px var(--tqq-type);
+        }
+        & [data-tqq-peer-icon] {
+          display: block !important;
+          pointer-events: none;
+          border-radius: 50%;
+          width: 32px;
+          height: 32px;
+          flex: none;
+          background-size: cover;
+          background-position: center;
+        }
+      }
+      & > .panel-header__action {
+        flex: none;
+        padding: 0 12px !important;
+        -webkit-app-region: no-drag;
+        & button svg { width: 20px; height: 20px; }
+      }
+    }
+  }
+}
 
 
 /* The original offline drawing is shared by the two palettes. */

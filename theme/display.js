@@ -266,16 +266,20 @@
     const unix = /^\d{10}(?:\d{3})?$/.test(raw)
     if (unix || /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?$/.test(raw)) {
       const d = new Date(unix ? Number(raw) * (raw.length === 10 ? 1000 : 1) : raw)
-      if (!isNaN(d.getTime())) return { day: d.toDateString(), time: d.getTime() / 1000,
+      if (!isNaN(d.getTime())) return { day: d.toDateString(), timestampMs: d.getTime(),
+        time: d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds(),
         label: pad(d.getHours()) + ':' + pad(d.getMinutes()) }
       return
     }
     const m = raw.match(/^(?:(今天|昨天|前天|(?:\d{4}[-/年])?\d{1,2}[-/月]\d{1,2}日?)\s+)?([01]?\d|2[0-3])[:：]([0-5]\d)(?:[:：]([0-5]\d))?$/)
-    if (m) return { day: m[1], time: Number(m[2])*3600 + Number(m[3])*60 + Number(m[4] || 0), label: pad(m[2])+':'+m[3] }
+    if (m) return { day: m[1], timestampMs: null, time: Number(m[2])*3600 + Number(m[3])*60 + Number(m[4] || 0), label: pad(m[2])+':'+m[3] }
   }
 
   const CLOCK_ATTRS=['data-fq-message-time','data-msg-time','data-message-time','data-timestamp',
-    'data-msgtime','data-send-time','data-sent-at','data-time']
+    'data-msgtime','data-msg-time-ms','data-msg-timestamp','data-send-time','data-sent-at','data-time']
+  // Also accept explicit metadata on a sibling of the payload. Generic
+  // data-time/data-timestamp belong only to the row's own content path.
+  const isClockField=key=>key!=='data-time' && key!=='data-timestamp' && CLOCK_ATTRS.includes(key)
   // Collect structural hints in one walk. Avoid a dozen independent queries
   // over each incoming row, and never parse a quoted user's text as metadata.
   function rowHints(row) {
@@ -292,8 +296,7 @@
       if (part==='sticker' || /(?:^|\s)(?:market-face|market-face-element|face-element|face-element--big|face-element--large|big-face-element|big-emoji|mix-message__container--market-face|mix-message__container--face)(?:\s|$)/.test(classes)) hints.sticker=true
       if (part==='message-time' || node.tagName==='TIME' ||
           /(?:^|\s)(?:only-time|message-time|msg-time|message__time|message-container__time|timestamp|user-name__time|message__time-info|time)(?:\s|$)/.test(classes) ||
-          node.hasAttribute('data-msg-time') || node.hasAttribute('data-message-time') || node.hasAttribute('data-fq-message-time') ||
-          node.hasAttribute('data-msgtime') || node.hasAttribute('data-sent-at') || node.hasAttribute('data-send-time'))
+          node.getAttributeNames().some(isClockField))
         hints.times.push(node)
     }
     return hints
@@ -302,10 +305,9 @@
   const INSIDE_QUOTE='.reply-element,.reply-message__inner,.reply-content,.reply-title,[data-fq-part="quote"],[data-fq-part="quote-content"],.message-tips,.forward-msg,.file-element,.ark-msg-content-container,[data-fq-part="card"]'
   function fieldTime(node) {
     if (!node) return
-    for (const key of CLOCK_ATTRS) {
-      const v=node.getAttribute(key)
-      if (v) {
-        const t=readTime(v)
+    if (node.getAttributeNames().some(key=>CLOCK_ATTRS.includes(key))) {
+      for (const key of CLOCK_ATTRS) {
+        const t=readTime(node.getAttribute(key))
         if (t) return t
       }
     }
@@ -339,13 +341,17 @@
     return node?.$props || node?.__vueParentComponent?.proxy?.$props || node?.__vue__?.$props
   }
   function boundTime(info) {
+    // Prefer the host's scoped resolver. null means that no row time could
+    // be verified. Older hosts can still read the current component alone.
+    const api=window.ForgeQQThemeMessages
+    if (api?.getMessageTime) return api.getMessageTime(info.el,{recordsOnly:true})
     const {el,box,wrapper,payload,name}=info
     let result, ambiguous=false
     function inspectValue(record) {
       if (!record || typeof record!=='object') return
       const rawID=record.msgId ?? record.messageId
       const id=rawID!=null ? String(rawID) : ''
-      if (info.id && id && id!=='0' && id!==info.id.replace(/^(?:ml-item-|msg-)/,'')) return
+      if (info.id && id && id!=='0' && id!==info.id) return
       const value=record.msgTime ?? record.messageTime ?? record.sentAt ?? record.sendTime
       if (typeof value!=='string' && typeof value!=='number' && typeof value!=='bigint') return
       const t=readTime(String(value))
@@ -356,7 +362,7 @@
     function inspectNode(node) {
       if (!node) return
       try {
-        const props=viewProps(node)
+        const props=viewProps(node) || node.__vueParentComponent?.props
         if (props) {
           inspectValue(props)
           inspectValue(props.msgRecord)
@@ -436,7 +442,7 @@
       if (node===row) break
     }
     info.id=row.getAttribute('data-msg-id') || row.getAttribute('data-message-id') ||
-      row.getAttribute('data-msgid') || info.id || row.id.match(/^(?:ml-item-|msg-)\d+$/)?.[0]
+      row.getAttribute('data-msgid') || info.id || row.id.match(/^(?:ml-item-|msg-)?(\d+)$/)?.[1]
     if (info.id==='0') info.id=null
     const candidate=node=>{
       if (node.closest(INSIDE_QUOTE+', '+SEPARATOR)) return false
@@ -511,10 +517,11 @@
 
   function consecutive(a, b) {
     if (!a || !b || a.hostRun || b.hostRun || b.divider || a.own !== b.own) return false
-    if (a.clock && b.clock && a.clock.day === b.clock.day) {
+    if (a.clock && b.clock) {
+      if (a.clock.day && b.clock.day && a.clock.day!==b.clock.day) return false
       const gap = b.clock.time - a.clock.time
       if (gap < 0 || gap > 300) return false
-    } else if (a.clock?.day && b.clock?.day) return false
+    }
     if (a.own) return true
     const x = a.sender, y = b.sender
     if (x.key || y.key) return x.key === y.key && x.key !== '0'
@@ -754,7 +761,9 @@
     if (!state) return
     if (!state.roles) state.roles = new Map()
     const room=chatKey(list) || chatKey(list.closest(AREA)) || chatKey(list.closest('.message-panel,.aio'))
-    if (state.room!==room) {
+    const account=list.closest('[data-account-id]')?.dataset.accountId
+    if (state.room!==room || state.account!==account) {
+      state.account=account
       state.room=room
       state.clockObserver?.disconnect()
       state.unseen?.clear()
@@ -936,7 +945,7 @@
       })
       changes.observe(list, {
         childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true,
-        attributeFilter: ['style','class','hidden','aria-hidden','aria-label','src','srcset','data-msg-id','data-message-id','data-msgid','data-msg-time','data-message-time','data-fq-message-time','data-timestamp','data-msgtime','data-time','data-send-time','data-sent-at','datetime',
+        attributeFilter: ['style','class','hidden','aria-hidden','aria-label','src','srcset','id','data-msg-id','data-message-id','data-msgid',...CLOCK_ATTRS,'datetime',
           'title','data-send-state','data-send-status','data-message-send-state','data-fq-send-source','data-fq-role','data-fq-role-title','data-member-role','data-group-role','data-fq-sender-key','data-sender-id','data-sender-uid','data-sender-uin','data-uid','data-uin','data-fq-run','data-fq-direction','data-fq-send-state']
       })
       list.addEventListener('load',event => {
@@ -1911,5 +1920,5 @@
       }
     }
   }).observe(document.documentElement, { childList: true, subtree: true, attributes:true,
-    attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-fq-group-key','data-peer-uid','data-chat-id','data-group-id'] })
+    attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-account-id','data-fq-group-key','data-peer-uid','data-chat-id','data-group-id'] })
 })()

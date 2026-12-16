@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.12",
+  "version": "0.4.13",
   "type": "theme",
-  "description": "会话头像优先本地匹配。只在可见群聊缺图且有明确发言人 QQ 号时向腾讯请求小头像。",
+  "description": "气泡内逐条显示可核实的发送时间，群称号靠右。仅可见群聊本地缺图且有明确发言人 QQ 号时向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

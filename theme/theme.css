@@ -677,7 +677,7 @@
     & :is(.reply-title,[data-fq-part="quote-title"]) {
       border-radius: 6px 6px 0 0 !important;
       padding-block-start: 3px !important;
-      margin-block-start: 6px !important;
+      margin-block-start: var(--tqq-quote-gap,6px) !important;
       height: 19px !important;
       font: 500 13px/16px var(--tqq-type) !important;
       color: var(--tqq-reference-color) !important;
@@ -1510,6 +1510,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     --tqq-clock: var(--tqq-in-time);
     --tqq-face: 36px;
     --tqq-gutter: calc(var(--tqq-face) + 10px);
+    -webkit-font-smoothing: antialiased;
     --tqq-shape: var(--tqq-corners, 16px 16px 16px 5px);
     display: grid !important;
     grid-template-columns: var(--tqq-gutter) minmax(0, 1fr) max-content !important;
@@ -1591,7 +1592,8 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       height: var(--tqq-face);
       align-self: end;
       justify-self: start;
-      margin: 0;
+      /* Align a 36px avatar to the bottom without stretching a 33px line. */
+      margin: -4px 0 1px !important;
     }
     &:not(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out]) > .user-name {
       grid-area: 1 / 2 / 2 / 4 !important;
@@ -1608,7 +1610,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       width: auto !important;
       max-width: 100%;
       margin: 0 !important;
-      padding: 6px var(--tqq-inset) 0 !important;
+      padding: 8px var(--tqq-inset) 0 !important;
       background: transparent !important;
       border: 0 !important;
       box-shadow: none;
@@ -1626,6 +1628,16 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       white-space: nowrap;
       text-align: left !important;
       color: inherit !important;
+    }
+    /* The outer flex item owns the trailing space, even with a nested badge
+       or an empty sender. Leave the nickname and its icons together. */
+    & > .user-name > :is(.group-member-label,.group-title,.group-level,.user-title,[data-fq-part="group-title"],
+        :has(.group-member-label,.group-title,.group-level,.user-title,[data-fq-part="group-title"])):not(:has(.nickname,.user-name__text)) {
+      order: 2 !important;
+      flex: 0 1 auto !important;
+      min-width: 0;
+      margin: 0 0 0 auto !important;
+      text-align: end !important;
     }
     & > .message-content__wrapper {
       grid-area: 2 / 2 / 3 / 3 !important;
@@ -1667,6 +1679,10 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       line-height: 19px !important;
     }
     & > [data-tqq-clock] > .msg-content-container { padding-inline-end: 7px !important; }
+    &:where(:has(> .user-name):not(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])) {
+      --tqq-body-bottom: 5px;
+      --tqq-quote-gap: 4px;
+    }
     & .msg-content-container :is(.message-content, .mix-message__inner, .text-element, .text-normal) {
       text-align: left !important;
       text-indent: 0 !important;
@@ -3061,7 +3077,7 @@ body .chat-msg-area .message-container > .user-name :is(.group-title,.user-title
 body .chat-msg-area .message-container > .user-name:not(:has(.group-title,.user-title,[data-fq-part="group-title"])) > .group-member-label:not([data-tqq-badge="role"]) {
   order: 2;
   display: inline-block;
-  margin: 0 !important;
+  margin: 0 0 0 auto !important;
   padding: 1px var(--tqq-label-pad, 0px) !important;
   color: var(--tqq-label-fg,var(--tqq-title-ink)) !important;
   -webkit-text-fill-color: currentColor !important;

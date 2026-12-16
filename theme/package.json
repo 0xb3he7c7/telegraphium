@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.19",
+  "version": "0.4.20",
   "type": "theme",
-  "description": "可从已渲染的群聊会话行读取最后发言人。优先本地头像，可见行缺图且有明确发言人 QQ 号时才向腾讯请求小图。按住 Option 悬停会话查看来源。",
+  "description": "保留移出列表的当前群头像，复用已确认的发言人小图，兼容纯 emoji 群名。未打开群聊可从会话组件匹配发言人。可见群缺图且有明确个人 QQ 号时才向腾讯请求小图。",
   "main": false,
   "renderer": [
     "display.js"

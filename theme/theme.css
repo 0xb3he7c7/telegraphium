@@ -2953,6 +2953,16 @@ body .chat-msg-area .message-container > .user-name > :is(.only-time,.message-ti
 /* Per-message metadata, kept outside QQ's selectable/editable text. */
 body :is(.chat-msg-area,[data-fq-region="message-area"]) :is([data-tqq-inline],[data-tqq-native-clock]) { display: none !important; }
 body :is(.chat-msg-area,[data-fq-region="message-list"]) {
+  /* The outer sender slot can also be a sibling of .message-container. */
+  & [data-tqq-private] :is(.ml-item,.message,.message-native,.message-container,[data-fq-region="message-container"])
+    > :is(.avatar,.avatar-span,.avatar-native,.avatar-wrapper,.avatar-container,.message-avatar,.message__avatar,
+          .message-container__avatar,.message-container__avatar-wrapper,[data-fq-part="avatar"]):not(.msg-content-container *,.message-content__wrapper *,.reply-element *,.forward-msg *) {
+    display: none !important;
+    margin: 0 !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+  }
   /* Hide the entire slot, including interactive avatars. Nested avatars in
      cards and quotes, and the member list, are not message avatars. */
   & :is(.message-container--self,.message-container--align-right,[data-tqq-out],.message-container[data-fq-direction="out"],

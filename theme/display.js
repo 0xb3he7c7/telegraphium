@@ -161,7 +161,7 @@
   function visibleRoles(list,state) {
     state.members=[]
     const panel = panelOf(list)
-    if (!panel || panel.getElementsByClassName('ml-list').length > 1) return new Map()
+    if (!panel || currentList(panel,list)!==list) return new Map()
     const native=panel.getElementsByClassName('group-member-list')
     const rosters = [...(native.length ? native : panel.querySelectorAll(MEMBERS))].filter(e => !e.hidden && e.getClientRects().length)
     if (rosters.length!==1) return new Map()
@@ -259,7 +259,7 @@
   // Verified clocks come from this row only. Keep all estimates separate.
   const TIME = '.only-time,.message-time,.msg-time,.message__time,.message-container__time,.timestamp,time,[data-fq-part="message-time"]'
   const SEPARATOR = '.message__timestamp,[data-fq-part="time-divider"]'
-  const TYPE = '[data-fq-chat-type],[data-chat-type],[data-fq-conversation-type]'
+  const TYPE = '[data-fq-chat-type],[data-chat-type],[data-fq-conversation-type],[data-peer-type]'
   const pad = n => String(n).padStart(2, '0')
 
   function readTime(value) {
@@ -473,8 +473,11 @@
 
   // Check missing rows at visibility and once after the first paint, at
   // idle. Read only records that are still mounted in this conversation.
+  function needsReceipt(info) {
+    return info.own && info.sendState!=='sent' && info.sendState!=='failed' && !!window.ForgeQQThemeMessages?.getMessageSendState
+  }
   function retryClocks(list,state,info) {
-    if (info.stamp || !info.current) {
+    if (!info.current || (info.stamp && !needsReceipt(info))) {
       state.late?.delete(info.el)
       if (state.unseen?.delete(info.el)) state.clockObserver.unobserve(info.el)
       return
@@ -512,7 +515,9 @@
       const dirty=new Set()
       if (list.isConnected) for (const el of state.waiting) {
         const row=state.cache.get(el)
-        if (row?.current && !row.stamp && list.contains(el) && boundTime(row)) dirty.add(el)
+        if (!row?.current || !list.contains(el)) continue
+        const ack=needsReceipt(row) && window.ForgeQQThemeMessages.getMessageSendState(el)
+        if ((ack && ack!==row.sendState) || (!row.stamp && boundTime(row))) dirty.add(el)
       }
       state.waiting.clear()
       if (dirty.size) group(list,dirty)
@@ -521,7 +526,7 @@
           state.lateTask=null
           if (list.isConnected) for (const [el,id] of state.late) {
             const row=state.cache.get(el)
-            if (row?.current && row.id===id && !row.stamp && list.contains(el)) state.waiting.add(el)
+            if (row?.current && row.id===id && (!row.stamp || needsReceipt(row)) && list.contains(el)) state.waiting.add(el)
           }
           state.late.clear()
           flushClocks(list,state)
@@ -602,17 +607,63 @@
     return info.segment
   }
 
+  function chatKind(type) {
+    const value=String(type ?? '').trim().toLowerCase()
+    if (['1','dm','pm','c2c','friend','single','direct','private','direct-message','privatechat'].includes(value)) return 'dm'
+    if (['2','group','groupchat'].includes(value)) return 'group'
+    return ''
+  }
+  function elementKind(node) {
+    if (!node) return ''
+    const d=node.dataset
+    const kind=chatKind(d.fqChatType || d.chatType || d.fqConversationType || d.peerType)
+    if (kind) return kind
+    if (d.groupId || d.fqGroupKey || node.classList.contains('recent-contact-item--group')) return 'group'
+    if (node.matches('.chat-msg-area--private,.chat-msg-area--c2c,.recent-contact-item--private,.recent-contact-item--friend')) return 'dm'
+    try {
+      const p=node.$props || node.__vueParentComponent?.props || node.__vueParentComponent?.proxy?.$props || node.__vnode?.props
+      return chatKind(p?.chatType ?? p?.peer?.chatType ?? p?.recentContact?.chatType ?? p?.contact?.chatType ?? p?.item?.chatType)
+    } catch { return '' }
+  }
   function privateChat(list, rows) {
-    const owner = list.closest(TYPE) || rows.find(info=>info.typeHint)?.el
-    const type = (owner?.dataset.fqChatType || owner?.dataset.chatType || owner?.dataset.fqConversationType || '').toLowerCase()
-    if (['private','direct','pm','c2c','friend','single','1'].includes(type)) return true
-    if (type) return false
-    // Older views have no conversation-type flag. Check the conversation,
-    // not one row: group photos and continuation rows often have no label.
-    if (rows.some(info=>info.current && !info.current.own && info.current.sender.nick)) return false
-    const pane = list.closest('.aio,.message-panel') || list.closest(PANEL)
+    const area=list.closest(AREA)
+    const owner=list.closest(TYPE) || rows.find(info=>info.typeHint)?.el
+    const explicit=elementKind(owner) || elementKind(list) || elementKind(area)
+    if (explicit) return explicit==='dm'
+    const panel=panelOf(list),view=panel && sessionViews.get(panel)
+    const label=panel && currentLabel(panel,list)
+    const heading=groupTitle(label)
+    const selectedRow=view?.active
+    const title=titleKey(label?.textContent)
+    if (selectedRow?.row.isConnected && (titleKey(selectedRow.title)===title || titleKey(selectedRow.title)===heading.name)) {
+      const kind=elementKind(selectedRow.row)
+      if (kind) return kind==='dm'
+    }
+    if (heading.count || (heading.amount && heading.name && titleKey(selectedRow?.title)!==title)) return false
+    for (const info of rows) {
+      if (!info.current) continue
+      const message=info.el.getElementsByClassName('message')[0]
+      try {
+        const props=message?.$props || message?.__vueParentComponent?.props || message?.__vnode?.props
+        const record=props?.msgRecord || props?.messageRecord || message?.msgRecord
+        const kind=chatKind(record?.chatType)
+        const id=record?.msgId ?? record?.messageId
+        if (kind && (!id || !info.id || String(id)===info.id)) return kind==='dm'
+      } catch { /* The next rendered message may carry the type. */ }
+      break
+    }
+    if (rows.some(info=>info.current?.label?.badge || info.current?.label?.title)) return false
+    const pane=list.closest('.aio,.message-panel') || panel
     if (pane?.querySelector('.group-panel:not([hidden]),.group-info:not([hidden]),.group-member-list:not([hidden]),.group-announcement,.chat-header__group-member-count')) return false
+    if (selectedRow?.title && titleKey(selectedRow.title)===title && !selectedRow.name) return true
+    if (rows.some(info=>info.current && !info.current.own && info.current.sender.nick)) return false
     return rows.some(info=>info.current && !info.current.own)
+  }
+
+  // Header and selection can change after the virtual list is already mounted.
+  function syncChatKind(chat) {
+    const state=chat && lists.get(chat)
+    if (state?.rows) mark(chat,'data-tqq-private',privateChat(chat,state.rows) ? '' : null)
   }
 
   function paintClock(wrapper, stamp, divider, estimate=null) {
@@ -693,6 +744,11 @@
         // titles on the message, filename, sender or a quoted message.
         const meta=node.dataset
         const evidence=[meta.sendState,meta.sendStatus,meta.messageSendState]
+        if (node===row || node===box || node===slot || node.contains(box)) {
+          if (meta.sendStatus==='2' && (!meta.msgSeq || /^[1-9]\d*$/.test(meta.msgSeq))) sent=true
+          if (meta.sendStatus==='1') sending=true
+          if (meta.sendStatus==='0') failed=true
+        }
         if (meta.fqSendSource==='native' || meta.fqSendSource==='ack') evidence.push(meta.fqSendState)
         for(const token of evidence) {
           if (token==='failed' || token==='error') failed=true
@@ -715,7 +771,9 @@
               !node.contains(box) && !node.closest('button,[role="button"],a')) spinners.push(node)
         }
       }
-      state=failed?'failed':sending?'sending':sent?'sent':null
+      const ack=!failed && !sending && window.ForgeQQThemeMessages?.getMessageSendState?.(row)
+      state=failed || ack==='failed' ? 'failed' : sending || ack==='sending' ? 'sending' :
+        sent || ack==='sent' ? 'sent' : null
     }
     if (slot) mark(slot,'data-tqq-delivery',state)
     const hide=state==='sending'?spinners:[]
@@ -895,6 +953,7 @@
     info.minute=candidateMinute(info)
     if (quote || previous?.tail) inspectReply(info,previous,quote)
     const sending=own || previous?.own ? delivery(el,box) : null
+    info.sendState=sending
     if (el.hidden || el.matches('.lz-duplicate,[aria-hidden="true"]') || sending==='failed') return info
     const person=sender(box,el,{name,avatar,clockNode:info.clockNode})
     info.current={own, sender:person, clock:info.groupClock,
@@ -990,7 +1049,13 @@
       reading.changed=true
       sampleHistory(reading)
     }
-    mark(list, 'data-tqq-private', privateChat(list,rows) ? '' : null)
+    const isPrivate=privateChat(list,rows)
+    const changedKind=isPrivate!==list.hasAttribute('data-tqq-private')
+    mark(list, 'data-tqq-private', isPrivate ? '' : null)
+    if (changedKind || !state.headReady && rows.some(r=>r.current)) {
+      state.headReady=!!rows.length
+      scheduleHeading(panelOf(list))
+    }
     if (needFaces && !list.hasAttribute('data-tqq-private')) updateFace(list)
     for (const info of rows) {
       const {el, current, joins, continues} = info
@@ -1127,7 +1192,7 @@
       changes.observe(list, {
         childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true,
         attributeFilter: ['style','class','hidden','aria-hidden','aria-label','src','srcset','id','data-msg-id','data-message-id','data-msgid',...CLOCK_ATTRS,'datetime','data-fq-chat-type','data-chat-type',
-          'title','data-send-state','data-send-status','data-message-send-state','data-fq-send-source','data-fq-role','data-fq-role-title','data-member-role','data-group-role','data-fq-sender-key','data-sender-id','data-sender-uid','data-sender-uin','data-uid','data-uin','data-fq-run','data-fq-direction','data-fq-send-state']
+          'title','data-send-state','data-send-status','data-msg-seq','data-message-send-state','data-fq-send-source','data-fq-role','data-fq-role-title','data-member-role','data-group-role','data-fq-sender-key','data-sender-id','data-sender-uid','data-sender-uin','data-uid','data-uin','data-fq-run','data-fq-direction','data-fq-send-state']
       })
       list.addEventListener('load',event => {
         if (roster) {
@@ -1159,13 +1224,7 @@
   const clean = text => text?.replace(/[\u200b\u200e\u200f\ufeff]/g,'').trim() || ''
   function sessionName(row) {
     // The outer [name] often contains both the group name and its time.
-    const title=row.querySelector('.main-info,.rc-name,.item__info > .text-ellipsis') || row.querySelector('[data-fq-part="name"]')
-    const text=title?.querySelector('.text-ellipsis,.nickname,.name')
-    const candidate=text || title
-    if (!candidate) return ''
-    const full=candidate.getAttribute('title')
-    if (full && candidate.textContent.trim().endsWith('…') && full.startsWith(candidate.textContent.trim().slice(0,-1))) return clean(full)
-    return clean(candidate.textContent)
+    return titleKey(previewTitle(row))
   }
   const sessionViews = new WeakMap()
   const faces = new WeakMap()
@@ -1214,40 +1273,80 @@
     return tile
   }
 
-  // The list and the virtualized row may expose different parts of the
-  // same recent contact. Bind by an explicit group ID, never by row index.
+  // A virtual row may have no data-* ID. Its own bound session and the
+  // enclosing list can still supply the peer and the latest sender.
   const previewBatches=new WeakMap()
-  function recentFor(row) {
-    const d=row.dataset
-    const key=d.groupId ? 'g:'+d.groupId : d.peerUid ? 'p:'+d.peerUid : ''
-    if (!key) return null
-    const list=row.closest('.recent-contact-list,.recent-contact,[data-fq-region="session-list"]')
-    if (!list) return null
-    const p=list.$props || list.__vueParentComponent?.props || list.__vueParentComponent?.proxy?.$props || list.__vnode?.props
-    const items=p?.recentContactList || p?.recentContacts || p?.recentList
-    if (!Array.isArray(items) || !items.length) return null
+  function previewProps(node) {
+    if (!node) return []
+    const vue=node.__vueParentComponent
+    const sources=[node.$props,vue?.props,vue?.proxy?.$props,node.__vue__?.$props,node.__vnode?.props,vue?.vnode?.props]
+    if (Array.isArray(node.__VUE__)) for (const item of node.__VUE__) sources.push(item?.props)
+    return new Set(sources.filter(Boolean))
+  }
+  const cleanPreview=s=>typeof s==='string' ? s.replace(/[\u200b\u200e\u200f\u2060\ufeff]/g,'').trim() : ''
+  function previewTitle(row) {
+    const title=row.querySelector('.main-info,.rc-name,.item__info > .text-ellipsis') || row.querySelector('[data-fq-part="name"]')
+    const candidate=title?.querySelector('.text-ellipsis,.nickname,.name') || title
+    if (!candidate) return ''
+    const parts=[...candidate.childNodes].filter(n=>!n.matches?.('.secondary-info,.time,.q-badge,.unread-count,[data-fq-part="time"]'))
+    const text=cleanPreview(parts.map(n=>n.textContent).join(''))
+    const full=cleanPreview(candidate.getAttribute('title'))
+    return text.endsWith('…') && full.startsWith(text.slice(0,-1)) ? full : text
+  }
+  function recentFor(row,line,author,keys) {
+    const group=keys.groupId || row.dataset.groupId
+    const peer=keys.peerUid || row.dataset.peerUid
+    const msg=keys.message
     const account=row.closest('[data-account-id]')?.dataset.accountId
-    if (account && p.accountId && String(p.accountId)!==account) return null
-    let batch=previewBatches.get(list)
-    if (!batch || batch.items!==items || batch.size!==items.length || batch.account!==account) {
-      batch={items,account,size:items.length,indices:new Map()}
-      previewBatches.set(list,batch)
-      queueMicrotask(()=>{if (previewBatches.get(list)===batch) previewBatches.delete(list)})
-      for (let i=0;i<items.length;i++) {
-        const entry=items[i]
-        if (!entry || !['group','2'].includes(String(entry.chatType).toLowerCase())) continue
-        if (account && entry.accountId && String(entry.accountId)!==account) continue
-        const group=entry.groupId || entry.peerUin
-        for (const tag of [group && 'g:'+group,entry.peerUid && 'p:'+entry.peerUid])
-          if (tag) batch.indices.set(tag,batch.indices.has(tag) ? null : i)
+    const title=group || peer || msg ? '' : previewTitle(row)
+    const name=cleanPreview(author?.textContent || line.querySelector('[data-tqq-author]')?.getAttribute('data-tqq-author')).replace(/[：:]$/,'')
+    if (!group && !peer && !msg && !(title && name)) return null
+    for (let list=row.parentElement;list;list=list.parentElement) {
+      const top=list.matches('.recent-contact,[data-fq-region="session-list"]')
+      if (top || list.matches('.recent-contact-list,.viewport-list,.viewport-list__inner,.rc-pin-list')) {
+        for (const p of previewProps(list)) {
+          if (account && p.accountId && String(p.accountId)!==account) continue
+          const items=p.recentContactList || p.recentContacts || p.recentList || p.recentContactItems || p.contactList
+          if (!Array.isArray(items) || !items.length) continue
+          let batch=previewBatches.get(items)
+          if (!batch || batch.size!==items.length || batch.account!==account) {
+            batch={size:items.length,account,indices:new Map()}
+            previewBatches.set(items,batch)
+            queueMicrotask(()=>{if (previewBatches.get(items)===batch) previewBatches.delete(items)})
+            const index=(prefix,value,i)=>{
+              if (!value || value==='0') return
+              const key=prefix+value
+              batch.indices.set(key,batch.indices.has(key)?null:i)
+            }
+            for (let i=0;i<items.length;i++) {
+              const entry=items[i]?.recentContact || items[i]
+              if (!entry || !['group','2'].includes(String(entry.chatType).toLowerCase())) continue
+              if (account && entry.accountId && String(entry.accountId)!==account) continue
+              index('g:',entry.groupId || entry.peerUin,i)
+              index('p:',entry.peerUid,i)
+              index('m:',entry.lastMsgId || entry.lastMsg?.msgId || entry.lastMessage?.msgId || entry.msgId,i)
+              index('n:',cleanPreview(entry.groupName || entry.peerName),i)
+            }
+          }
+          const key=group ? 'g:'+group : peer ? 'p:'+peer : msg ? 'm:'+msg : 'n:'+title
+          const i=batch.indices.get(key)
+          if (i===null) return null
+          if (i===undefined) continue
+          const item=items[i]?.recentContact || items[i]
+          if (group && (item.groupId || item.peerUin) && String(item.groupId || item.peerUin)!==String(group)) return null
+          if (peer && item.peerUid && String(item.peerUid)!==String(peer)) return null
+          const last=item.lastMsg || item.lastMessage || item.lastMsgRecord || item
+          if (msg && last.msgId && String(last.msgId)!==msg) return null
+          const speakers=[last.sendMemberName,last.sendNickName,last.senderName,item.lastSenderName].map(cleanPreview).filter(Boolean)
+          if (name && speakers.length && !speakers.includes(name)) return null
+          // A title by itself does not identify a sender.
+          if (!group && !peer && !msg && (!(item.groupId || item.peerUin || item.peerUid) || !speakers.includes(name))) return null
+          return item
+        }
       }
+      if (top || list===document.body) break
     }
-    const index=batch.indices.get(key)
-    if (index==null) return null
-    const item=items[index]
-    if (d.groupId && String(item.groupId || item.peerUin)!==d.groupId) return null
-    if (d.peerUid && String(item.peerUid)!==d.peerUid) return null
-    return item
+    return null
   }
 
   // Shared with the standalone theme. Only use this summary's explicit
@@ -1257,7 +1356,7 @@
     const type=String(d.fqChatType || d.chatType || d.fqConversationType || '').toLowerCase()
     if (type && type!=='group' && type!=='2') return null
     let group=!!(type || d.groupId || d.fqGroupKey || row.matches('.recent-contact-item--group,[data-fq-group="true"]'))
-    const out={uid:'',uin:'',id:''}
+    const out={uid:'',uin:'',id:'',groupId:d.groupId || '',peerUid:d.peerUid || ''}
     let conflict=false
     function take(kind,value) {
       if (typeof value!=='string' && !Number.isSafeInteger(value)) return
@@ -1273,7 +1372,11 @@
       if (kind && kind!=='group' && kind!=='2') return false
       if (d.groupId && (obj.groupId || obj.peerUin) && String(obj.groupId || obj.peerUin)!==d.groupId) return false
       if (d.peerUid && obj.peerUid && String(obj.peerUid)!==d.peerUid) return false
-      if (kind || obj.groupId) group=true
+      if (kind || obj.groupId) {
+        group=true
+        take('groupId',obj.groupId || obj.peerUin)
+        take('peerUid',obj.peerUid)
+      }
       return true
     }
     function fields(obj) {
@@ -1294,11 +1397,18 @@
     function record(obj) {
       if (!sameRoom(obj)) return
       fields(obj)
-      for (const msg of [obj.lastMsg,obj.lastMessage,obj.lastMsgRecord,obj.msgRecord]) {
-        if (sameRoom(msg)) {
+      for (const msg of [obj,obj.lastMsg,obj.lastMessage,obj.lastMsgRecord,obj.msgRecord]) {
+        if (!sameRoom(msg)) continue
+        if (msg!==obj) {
           take('message',msg.msgId ?? msg.messageId)
           fields(msg)
         }
+        const actor=msg.lastSender || msg.senderInfo || (msg!==obj && msg.sender)
+        if (!actor || typeof actor!=='object') continue
+        take('uid',actor.uid)
+        take('uin',actor.uin)
+        const image=actor.avatarUrl || actor.avatar
+        if (image && !out.local) fields({senderAvatarUrl:image})
       }
     }
     for (const node of [row,row.querySelector('.item__content'),line,preview,author]) {
@@ -1314,21 +1424,18 @@
       }
       try {
         record(node)
-        const props=node.$props || node.__vueParentComponent?.props || node.__vueParentComponent?.proxy?.$props || node.__vue__?.$props
-        const inputs=[props,node.__vnode?.props]
-        if (Array.isArray(node.__VUE__)) for (const item of node.__VUE__) inputs.push(item?.props)
-        for (const p of inputs) {
+        for (const p of previewProps(node)) {
           if (!sameRoom(p)) continue
           record(p)
           for (const item of [p.recentContact,p.recentContactItem,p.contact,p.session,p.item]) record(item)
         }
       } catch { /* A recycled view may have lost its props. */ }
     }
-    if (!out.uid && !out.uin && !out.id && !out.local) {
+    if (!out.uin && !out.local && !conflict) {
       try {
-        const recent=recentFor(row)
+        const recent=recentFor(row,line,author,out)
         if (recent && sameRoom(recent)) {
-          take('message',recent.msgId)
+          take('message',recent.lastMsgId || recent.lastMsg?.msgId || recent.lastMessage?.msgId || recent.msgId)
           record(recent)
         }
       } catch { /* Optional list binding lost during a virtual-list update. */ }
@@ -1626,6 +1733,70 @@
     if (view.cache.size>24) view.cache.delete(view.cache.keys().next().value)
   }
 
+  // A chat can keep a hidden virtual list while it switches. Match the
+  // visible article and heading without ever selecting a conversation.
+  function currentList(panel,preferred) {
+    const lists=panel.getElementsByClassName('ml-list')
+    if (lists.length<=1) {
+      const list=lists[0] || preferred
+      return list?.isConnected && list.closest(AREA) && !list.closest('[hidden],[aria-hidden="true"]') ? list : null
+    }
+    const candidates=[...lists].filter(el=>el.closest(AREA) && !el.closest('[hidden],[aria-hidden="true"]'))
+    if (candidates.length===1) return candidates[0]
+    const visible=candidates.filter(el=>el.getClientRects().length)
+    return visible.length===1 ? visible[0] : null
+  }
+  function currentLabel(panel,list) {
+    const scope=list?.closest('.aio,.message-panel')
+    const head=scope?.querySelector('.chat-header') || panel.querySelector('.chat-header')
+    return head?.querySelector('.chat-header__contact-name') || head?.querySelector(headerName) ||
+      scope?.querySelector('.chat-header__contact-name') || panel.querySelector('.chat-header__contact-name')
+  }
+  const titleKey=text=>clean(text).normalize('NFC').replace(/[\u2060\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ')
+  function groupTitle(label) {
+    const head=label?.closest('.chat-header')
+    const count=head?.querySelector('.chat-header__group-member-count,.panel-header__member-count,[data-fq-part="member-count"]')
+    const text=titleKey(label?.textContent)
+    const match=text.match(groupCount)
+    const separated=titleKey(count?.textContent).match(/^[(（]?\s*([\d, ]+)\s*[)）]?$/)
+    const amount=Number((separated?.[1] || match?.[1] || '').replace(/[,\s]/g,''))
+    const name=match ? text.slice(0,match.index).trim() : text
+    return {name,count,amount}
+  }
+  function sessionForChat(view,list,name) {
+    const area=list.closest(AREA)
+    const scopes=[list,area,area?.closest('.message-panel,.aio')]
+    const title=titleKey(name)
+    const key=scopes.map(el=>el && [el.dataset.fqGroupKey,el.dataset.peerUid,el.dataset.chatId,el.dataset.groupId].join('/')).join('|')
+    if (view.current?.list===list && view.current.key===key && view.current.title===title &&
+        view.current.row?.isConnected && !view.current.row.closest('[hidden],[aria-hidden="true"]'))
+      return view.rows.get(view.current.row)
+    let byId,byTitle
+    for (const item of view.rows.values()) {
+      if (!item.row.isConnected || item.row.closest('[hidden],[aria-hidden="true"]')) continue
+      let matched=false,conflict=false
+      for (const key of ['fqGroupKey','groupId','peerUid','chatId']) {
+        const id=item.row.dataset[key]
+        if (!id) continue
+        const other=scopes.find(el=>el?.dataset[key])?.dataset[key]
+        if (!other) continue
+        if (id!==other) conflict=true
+        else matched=true
+      }
+      if (conflict) continue
+      if (matched) byId=byId===undefined ? item : null
+      if (title && titleKey(item.title)===title) byTitle=byTitle===undefined ? item : null
+    }
+    if (byId!==undefined) {
+      if (byId) view.current={list,key,title,row:byId.row}
+      return byId
+    }
+    // During a switch, do not attach the old room's messages to a new title.
+    if (view.active?.row.isConnected && byTitle!==view.active && !view.active.row.closest('[hidden],[aria-hidden="true"]')) return null
+    if (byTitle) view.current={list,key,title,row:byTitle.row}
+    return byTitle || null
+  }
+
   function updateFace(list) {
     const panel=panelOf(list),view=panel && sessionViews.get(panel)
     if (!view) return
@@ -1637,19 +1808,11 @@
     view.pending=true
     requestAnimationFrame(()=>{
       view.pending=false
-      const {list}=view,state=lists.get(list)
-      if (!state?.rows || !list.isConnected || list.hasAttribute('data-tqq-private')) return
-      const meta=view.active
-      if (!meta?.row.isConnected || !meta.group || panel.getElementsByClassName('ml-list').length>1) return
-      const host=list.closest('.chat-msg-area')
-      const peer=chatKey(list) || chatKey(host) || chatKey(host?.closest('.message-panel,.aio'))
-      if (peer && meta.id) {
-        if (peer!==meta.id) return
-      } else {
-        const head=panel.querySelector('.chat-header__contact-name') || panel.querySelector('.chat-header__title,[data-fq-part="chat-title"]')
-        const shown=clean(head?.textContent).replace(/\s*[(（]\s*\d+\s*[)）]$/,'')
-        if (!meta.title || meta.title!==shown || view.titles.get(shown)!==1) return
-      }
+      const list=currentList(panel,view.list),state=lists.get(list)
+      if (!state?.rows || list.hasAttribute('data-tqq-private')) return
+      const {name}=groupTitle(currentLabel(panel,list))
+      const meta=sessionForChat(view,list,name)
+      if (!meta?.group) return
       rememberGroup(view,meta,state)
       paintPreview(view,meta)
     })
@@ -1670,24 +1833,18 @@
     headings.delete(panel)
   }
   function syncHeading(panel,view) {
-    const chat=view?.list,meta=view?.active,area=chat?.closest(AREA)
-    const head=panel.querySelector('.chat-header')
-    const label=head?.querySelector('.chat-header__contact-name') || head?.querySelector(headerName)
-    if (!label || !area || !chat.isConnected || panel.getElementsByClassName('ml-list').length>1)
-      return clearHeading(panel)
-    const count=head.querySelector('.chat-header__group-member-count,.panel-header__member-count,[data-fq-part="member-count"]')
-    const text=clean(label.textContent)
-    const match=text.match(groupCount)
-    const name=match ? text.slice(0,match.index).trim() : text
-    const separated=clean(count?.textContent).match(/^[(（]?\s*([\d,]+)\s*[)）]?$/)
-    const amount=Number((separated?.[1] || match?.[1] || '').replaceAll(',',''))
+    const chat=currentList(panel,view.list),label=chat && currentLabel(panel,chat)
+    if (chat) syncChatKind(chat)
+    if (!label || chat.hasAttribute('data-tqq-private')) return clearHeading(panel)
+    const {name,count,amount}=groupTitle(label)
+    const meta=sessionForChat(view,chat,name)
     const type=(chat.closest(TYPE) || meta?.row)?.dataset
-    const kind=String(type?.fqChatType || type?.chatType || type?.fqConversationType || '').toLowerCase()
-    const peer=chatKey(chat) || chatKey(area) || chatKey(area.closest('.message-panel,.aio'))
-    const exactID=peer && meta?.id && peer===meta.id
-    const agrees=meta?.row.isConnected && (peer && meta.id ? exactID : meta.title===name)
+    const kind=chatKind(type?.fqChatType || type?.chatType || type?.fqConversationType)
+    const groupMarkers=!!chat.getElementsByClassName('group-member-label').length ||
+      !!chat.getElementsByClassName('group-title').length
     if (!name || !Number.isSafeInteger(amount) || amount<1 ||
-        (kind && kind!=='group' && kind!=='2') || (!kind && !count && (!agrees || chat.hasAttribute('data-tqq-private'))))
+        (kind && kind!=='group' && kind!=='2') ||
+        (!kind && !count && !groupMarkers && (!meta || chat.hasAttribute('data-tqq-private'))))
       return clearHeading(panel)
     const caption=amount.toLocaleString('en-US')+' 位成员'
     let prev=headings.get(panel)
@@ -1695,7 +1852,7 @@
     mark(label,'data-tqq-group-name',name)
     mark(label,'data-tqq-members',caption)
     if (count && !label.contains(count)) mark(count,'data-tqq-count-inline','')
-    const src=agrees && meta.row.querySelector('.item__avatar,.item__content > .avatar-span,.item__content > .avatar-native,.item__content > .group-icon,.item__content > [data-fq-part="avatar"]')
+    const src=meta?.row.querySelector('.item__avatar,.item__content > .avatar-span,.item__content > .avatar-native,.item__content > .group-icon,.item__content > [data-fq-part="avatar"]')
     const image=src && (src.matches('img,canvas') ? src : src.querySelector('img:not(.avatar-pendant,.avatar-decoration),canvas'))
     const avatar=src && (src.querySelector('.avatar') || src)
     const url=image?.getAttribute?.('src') || image?.currentSrc ||
@@ -1719,7 +1876,13 @@
   }
   function scheduleHeading(panel) {
     const view=panel && sessionViews.get(panel)
-    if (!view || view.headingPending) return
+    if (!panel) return
+    if (!view) {
+      const current=currentList(panel)
+      if (current) syncHeading(panel,{list:current,rows:new Map()})
+      return
+    }
+    if (view.headingPending) return
     view.headingPending=true
     queueMicrotask(()=>{
       view.headingPending=false
@@ -1753,7 +1916,7 @@
         old.group!==group || old.title!==title || old.local!==hint?.local || faces.get(row)?.thumb.parentElement!==line)) clearFace(row)
     const meta={row,line,name:clean(name),authorKey,group,id,title,native,active,marker,uin,summary,author,local:hint?.local}
     view.rows.set(row,meta)
-    if (!old || old.title!==title || old.active!==active) view.reindex=true
+    if (!old || old.group!==group || old.title!==title || old.active!==active) view.reindex=true
     if (active && (view.active?.row===row || view.reindex)) view.active=meta
     if (active || old?.active) scheduleHeading(panel)
     if (line && name && !native && !faces.has(row)) {
@@ -1784,7 +1947,7 @@
     const author = line.querySelector('.summary-sender,.sender-name,.group-nick,[data-fq-part="preview-sender"]')
     const face = line.querySelector('.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]')
     const type = (row.dataset.fqChatType || row.dataset.chatType || row.dataset.fqConversationType || '').toLowerCase()
-    const group = type==='group' || type==='2' || row.matches('.recent-contact-item--group,[data-fq-group="true"]')
+    const group = elementKind(row)==='group' || row.matches('.recent-contact-item--group,[data-fq-group="true"]')
     let name=null, summary=null
     if (preview && (!type || group) && !row.matches('.is-draft,[data-fq-draft="true"]') && !line.querySelector('button,[contenteditable],.draft,.summary-draft,[data-fq-part="draft"]')) {
       const label = clean(author?.textContent).replace(/[：:]$/,'')
@@ -1815,7 +1978,7 @@
   function watchSessions(list) {
     const panel=panelOf(list) || list
     if (sessionViews.get(panel)?.sessions===list) return
-    const view={sessions:list,rows:new Map(),cache:new Map(),titles:new Map(),list:panel.querySelector('.chat-msg-area .ml-list')}
+    const view={sessions:list,rows:new Map(),cache:new Map(),titles:new Map(),list:currentList(panel)}
     sessionViews.get(panel)?.remote?.reset()
     sessionViews.set(panel,view)
     attachAvatarHints(list)
@@ -1823,6 +1986,7 @@
     function reindex(){
       if (!view.reindex) return
       view.reindex=false
+      view.current=null
       view.titles.clear()
       let active=null,count=0
       for (const [row,meta] of view.rows) {
@@ -1838,7 +2002,7 @@
           if (!['host','tencent','summary'].includes(faces.get(meta.row)?.source)) clearFace(meta.row)
         } else if (!faces.has(meta.row)) paintPreview(view,meta)
       }
-      if (view.active && view.list) updateFace(view.list)
+      if (view.list) updateFace(view.list)
     }
     list.querySelectorAll(SESSION).forEach(sessionPreview)
     reindex()
@@ -1866,7 +2030,7 @@
       changed.forEach(sessionPreview)
       reindex()
     }).observe(list,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true,
-      attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-fq-group','data-fq-draft','data-fq-selected','aria-selected','data-fq-sender-key','data-sender-id','data-peer-uid','data-chat-id','data-group-id','data-fq-group-key','class',
+      attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-peer-type','data-fq-group','data-fq-draft','data-fq-selected','aria-selected','data-fq-sender-key','data-sender-id','data-peer-uid','data-chat-id','data-group-id','data-fq-group-key','class',
         'data-sender-uid','data-sender-uin','data-last-sender-id','data-last-sender-uid','data-last-sender-uin','data-fq-last-sender-uid','data-fq-last-sender-uin','data-fq-preview-revision','data-last-msg-id','data-last-message-id','data-uid','data-uin']})
   }
 
@@ -2055,7 +2219,7 @@
     if (event.deltaY>=0 || event.ctrlKey || event.metaKey) return cancelHistory()
     const area=event.target.closest?.(AREA)
     if (!area) return cancelHistory()
-    const list=event.target.closest(LIST) || area.querySelector(LIST)
+    const list=event.target.closest(LIST) || currentList(area)
     const state=lists.get(list)
     if (!state?.rows) return cancelHistory()
     if (!readingHistory(list)) {
@@ -2069,7 +2233,7 @@
   },{capture:true,passive:true})
 
   function mountHeader(area) {
-    const list=area.querySelector('.ml-list')
+    const list=currentList(area)
     const root=area.closest('[data-fq-region="main-layout"],.two-col-layout') ||
       area.closest('.message-panel') || area.closest('.aio')
     if (!list || !root) return
@@ -2079,7 +2243,7 @@
       if (head) break
       host=host.parentElement
     }
-    if (!head || !host || host.querySelectorAll('.chat-msg-area').length!==1) return
+    if (!head || !host || currentList(host,list)!==list) return
     const cover=branch(host,head)
     if (!cover || cover.contains(area) || !(cover.compareDocumentPosition(area)&4)) return
     const port=viewportOf(list,area)
@@ -2140,7 +2304,10 @@
       set(list,'--tqq-leading-size',(positioned?gap:base)+reserved)
     }
     const observer=new ResizeObserver(arrange)
-    const titleObserver=new MutationObserver(()=>scheduleHeading(titlePanel))
+    const titleObserver=new MutationObserver(()=>{
+      scheduleHeading(titlePanel)
+      if (list.isConnected) updateFace(list)
+    })
     titleObserver.observe(head,{subtree:true,characterData:true,childList:true})
     function dispose() {
       if (disposed) return
@@ -2213,7 +2380,7 @@
     function bind() {
       const column=shell.closest('[data-tqq-conversation]')
       const area=column?.querySelector('.chat-msg-area')
-      const list=area?.querySelector('.ml-list')
+      const list=area && currentList(area)
       if (!list || !shell.isConnected || !shell.hasAttribute('data-tqq-compose')) return clear()
       const foot=branch(column,shell)
       const port=viewportOf(list,area)
@@ -2452,6 +2619,18 @@
     const added=[]
     for (const record of records) {
       if (record.type === 'attributes') {
+        if (record.attributeName==='hidden' || record.attributeName==='aria-hidden') {
+          const area=record.target.closest('.chat-msg-area')
+          if (area && (record.target.classList.contains('ml-list') || record.target.getElementsByClassName('ml-list').length)) {
+            mountHeader(area)
+            const panel=panelOf(area)
+            const list=currentList(area)
+            if (list) updateFace(list)
+            scheduleHeading(panel)
+            panel?.querySelectorAll('.chat-input-area').forEach(mountComposer)
+          }
+          continue
+        }
         if (record.target.closest(SESSIONS)) continue
         const list = record.target.closest(LIST)
         // Row-level flags belong to the list's observer. Only a change to
@@ -2481,5 +2660,5 @@
     if (layoutChanged) syncLayout()
     for (const node of added) findLists(node)
   }).observe(document.documentElement, { childList: true, subtree: true, attributes:true,
-    attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-account-id','data-fq-group-key','data-peer-uid','data-chat-id','data-group-id'] })
+    attributeFilter:['hidden','aria-hidden','data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-peer-type','data-account-id','data-fq-group-key','data-peer-uid','data-chat-id','data-group-id'] })
 })()

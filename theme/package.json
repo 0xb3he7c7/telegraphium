@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.17",
+  "version": "0.4.18",
   "type": "theme",
-  "description": "群聊双行顶栏、会话分隔线、合并转发卡片和历史阅读位置保护。优先使用本地发言人头像，缺图且有明确发言人 QQ 号时才向腾讯补图。",
+  "description": "未打开群聊也可匹配会话摘要中的发言人，优先本地头像。仅在缺图且能确认发言人 QQ 号时向腾讯补图。私聊隐藏双方消息头像，发送状态按真实回执显示。",
   "main": false,
   "renderer": [
     "display.js"

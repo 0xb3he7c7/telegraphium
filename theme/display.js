@@ -1276,6 +1276,90 @@
   // A virtual row may have no data-* ID. Its own bound session and the
   // enclosing list can still supply the peer and the latest sender.
   const previewBatches=new WeakMap()
+  // Production Vue does not attach component instances to each DOM node.
+  // Index only the mounted sidebar. Never use a virtual row's array position.
+  const sidebarIndexes=new WeakMap()
+  function sidebarOwners(row) {
+    const list=row.closest('.recent-contact,[data-fq-region="session-list"]')
+    if (!list) return []
+    const live=entry=>!entry.vm.isUnmounted && entry.vm.vnode?.el===entry.el && row.contains(entry.el)
+    const old=sidebarIndexes.get(list)
+    const cached=old?.rows.get(row)
+    if (old?.building || cached?.every(live)) return cached?.filter(live) || []
+    const index={rows:new WeakMap(),building:true}
+    sidebarIndexes.set(list,index)
+    queueMicrotask(()=>{index.building=false})
+    let root=list
+    while (root && !root._vnode) root=root.parentElement
+    if (!root) return []
+    const stack=[root._vnode],seen=new Set()
+    while (stack.length) {
+      const v=stack.pop()
+      if (!v || typeof v!=='object' || seen.has(v)) continue
+      seen.add(v)
+      const el=v.el
+      if (el?.nodeType===1 && !el.contains(list) && !list.contains(el)) continue
+      const vm=v.component
+      if (vm && !vm.isUnmounted) {
+        const host=vm.vnode?.el
+        if (host?.nodeType===1 && list.contains(host)) {
+          const item=host.closest('.recent-contact-item,[data-fq-region="session-item"]:not([data-fq-part])')
+          const cover=item && host.matches('.item__avatar,.item__avatar .avatar,.item__avatar .avatar-native')
+          if (item && (host===item || cover || host.matches('.item__content,.item__summary,.summary-main'))) {
+            let owners=index.rows.get(item)
+            if (!owners) index.rows.set(item,owners=[])
+            owners.push({vm,el:host,cover})
+          }
+        }
+        stack.push(vm.subTree)
+      }
+      if (Array.isArray(v.children)) for (const child of v.children) stack.push(child)
+      if (Array.isArray(v.dynamicChildren)) for (const child of v.dynamicChildren) stack.push(child)
+      if (v.suspense?.activeBranch) stack.push(v.suspense.activeBranch)
+    }
+    return index.rows.get(row) || []
+  }
+
+  function boundRecent(row,visit) {
+    const views=new Set([row.__vueParentComponent,row.__vnode?.component])
+    if (Array.isArray(row.__VUE__)) for (const view of row.__VUE__) views.add(view)
+    // Some row models omit chatType. The conversation icon can establish
+    // the type only. Neither its UID nor the picture identifies the sender.
+    let coverType=''
+    for (const {vm,cover} of sidebarOwners(row)) {
+      if (!cover) views.add(vm)
+      else if (vm.props?.uid && [1,2].includes(vm.props.type)) {
+        const type=String(vm.props.type)
+        coverType=coverType && coverType!==type ? 'ambiguous' : type
+      }
+    }
+    const checked=new Set()
+    function read(source,kind) {
+      if (!source || checked.has(source)) return
+      checked.add(source)
+      for (const key of ['rCItemData','rcItemData','contactItemData','recentContactInfo','recentContact','recentContactItem','contact','session','item']) {
+        const field=source[key]
+        const value=field?.__v_isRef ? field.value : field
+        if (!value || typeof value!=='object' || checked.has(value)) continue
+        checked.add(value)
+        visit(value,source,kind)
+        if (value.recentContact) visit(value.recentContact,value,kind)
+        if (value.data?.chatType) visit(value.data,value,kind)
+      }
+      if (source.senderUin || source.senderUid || source.lastMsg) visit(source,source,kind)
+    }
+    read(row.$props,coverType)
+    for (const vm of views) {
+      if (!vm || vm.isUnmounted) continue
+      const el=vm.vnode?.el
+      if (el && !row.contains(el)) continue
+      for (const src of [vm.props,vm.setupState,vm.ctx,vm.proxy]) {
+        try { read(src,vm.props?.chatType || coverType) } catch { /* Recycled or unmounted owner. */ }
+      }
+    }
+    return [...views].some(vm=>vm && !vm.isUnmounted)
+  }
+
   function previewProps(node) {
     if (!node) return []
     const vue=node.__vueParentComponent
@@ -1337,7 +1421,7 @@
           if (peer && item.peerUid && String(item.peerUid)!==String(peer)) return null
           const last=item.lastMsg || item.lastMessage || item.lastMsgRecord || item
           if (msg && last.msgId && String(last.msgId)!==msg) return null
-          const speakers=[last.sendMemberName,last.sendNickName,last.senderName,item.lastSenderName].map(cleanPreview).filter(Boolean)
+          const speakers=[last.sendMemberName,last.sendNickName,last.sendRemarkName,last.senderName,item.lastSenderName].map(cleanPreview).filter(Boolean)
           if (name && speakers.length && !speakers.includes(name)) return null
           // A title by itself does not identify a sender.
           if (!group && !peer && !msg && (!(item.groupId || item.peerUin || item.peerUid) || !speakers.includes(name))) return null
@@ -1431,6 +1515,26 @@
         }
       } catch { /* A recycled view may have lost its props. */ }
     }
+    if (!conflict && !out.local && (!out.uin || !group)) {
+      const account=row.closest('[data-account-id]')?.dataset.accountId
+      const name=cleanPreview(author?.textContent || line.querySelector('[data-tqq-author]')?.getAttribute('data-tqq-author')).replace(/[：:]$/,'')
+      try {
+        out.mounted=boundRecent(row,(item,owner,viewType)=>{
+          const kind=String(item.chatType || item.peer?.chatType || owner.chatType || viewType || '').toLowerCase()
+          if (kind && !['2','group'].includes(kind)) return
+          if (!group && !kind && !item.groupId) return
+          if (account && (item.accountId || owner.accountId) && String(item.accountId || owner.accountId)!==account) return
+          if (!sameRoom(item)) return
+          out.bound=true
+          const last=item.lastMsg || item.lastMessage || item.lastMsgRecord || item
+          const labels=[last.sendMemberName,last.sendNickName,last.sendRemarkName,last.senderName,item.lastSenderName].map(cleanPreview).filter(Boolean)
+          if (name && labels.length && !labels.includes(name)) { conflict=true;return }
+          if (kind) group=true
+          take('message',last.msgId)
+          record(item)
+        })
+      } catch { /* A plain DOM or a list being replaced has no binding. */ }
+    }
     if (!out.uin && !out.local && !conflict) {
       try {
         const recent=recentFor(row,line,author,out)
@@ -1463,14 +1567,22 @@
     const line=row.querySelector('.item__summary')
     if (!line) return hideAvatarHint()
     const state=line.dataset.tqqAvatarState
-    const hint=({
-      'no-sender-uin':'未找到本地头像，会话没有提供可用的发言人 QQ 号。',
+    let hint=({
       waiting:'正在等待发言人头像。',
       unavailable:'腾讯头像暂时无法加载，已保留昵称。',
       native:'QQ 原生发言人头像。',
       local:'已从本地匹配到发言人头像。',
       tencent:'已从腾讯加载发言人头像。'
     })[state] || '摘要中没有可确认的发言人。'
+    if (state==='no-sender-uin') {
+      const meta=sessionViews.get(panelOf(row))?.rows.get(row)
+      const data=meta && summarySender(row,line,meta.summary,meta.author)
+      if (!data) hint='会话类型或发言人信息不一致，未请求头像。'
+      else if (!data.group) hint=data.mounted ? '已找到会话组件，无法核实群聊类型或发言人 QQ 号。' : '未找到会话组件或可用的发言人 QQ 号。'
+      else if (data.uid || data.id) hint='已找到发言人标识，但没有本地头像或可用的发言人 QQ 号。'
+      else if (data.bound || data.message) hint='已找到会话记录，缺少发言人 QQ 号。'
+      else hint='未找到可用的会话记录或发言人 QQ 号。'
+    }
     if (!avatarHint) {
       avatarHint=document.createElement('div')
       avatarHint.setAttribute('data-tqq-avatar-hint','')

@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.18",
+  "version": "0.4.19",
   "type": "theme",
-  "description": "未打开群聊也可匹配会话摘要中的发言人，优先本地头像。仅在缺图且能确认发言人 QQ 号时向腾讯补图。私聊隐藏双方消息头像，发送状态按真实回执显示。",
+  "description": "可从已渲染的群聊会话行读取最后发言人。优先本地头像，可见行缺图且有明确发言人 QQ 号时才向腾讯请求小图。按住 Option 悬停会话查看来源。",
   "main": false,
   "renderer": [
     "display.js"

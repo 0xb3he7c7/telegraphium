@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "type": "theme",
-  "description": "保留移出列表的当前群头像，复用已确认的发言人小图，兼容纯 emoji 群名。未打开群聊可从会话组件匹配发言人。可见群缺图且有明确个人 QQ 号时才向腾讯请求小图。",
+  "description": "私聊隐藏双方气泡头像并收起占位，按实际发送状态显示对勾。群名片支持中英文冒号，优先匹配本地头像，仅在缺图且会话提供个人 QQ 号时向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

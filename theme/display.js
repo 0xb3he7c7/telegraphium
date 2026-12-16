@@ -516,7 +516,7 @@
       if (list.isConnected) for (const el of state.waiting) {
         const row=state.cache.get(el)
         if (!row?.current || !list.contains(el)) continue
-        const ack=needsReceipt(row) && window.ForgeQQThemeMessages.getMessageSendState(el)
+        const ack=needsReceipt(row) && receiptFor(el)
         if ((ack && ack!==row.sendState) || (!row.stamp && boundTime(row))) dirty.add(el)
       }
       state.waiting.clear()
@@ -625,6 +625,135 @@
       return chatKind(p?.chatType ?? p?.peer?.chatType ?? p?.recentContact?.chatType ?? p?.contact?.chatType ?? p?.item?.chatType)
     } catch { return '' }
   }
+  function idOf(record) {
+    const id = record.msgId ?? record.messageId;
+    if (id == null) return '';
+    if (typeof id !== 'string' && typeof id !== 'bigint' && !Number.isSafeInteger(id)) return null;
+    return id && id !== '0' ? String(id) : '';
+  }
+  function matchesRoom(record, room) {
+    return !(room.fqGroupKey && record.groupKey && room.fqGroupKey !== String(record.groupKey)) &&
+      !(room.peerUid && record.peerUid && room.peerUid !== String(record.peerUid)) &&
+      !(room.groupId && record.groupId && room.groupId !== String(record.groupId)) &&
+      !(room.chatId && record.chatId && room.chatId !== String(record.chatId));
+  }
+  function recordSendState(record) {
+    const value=String(record.sendStatus ?? record.sendState ?? '').toLowerCase();
+    if (['failed','error','0'].includes(value)) return 'failed';
+    if (['sending','pending','uploading','1'].includes(value)) return 'sending';
+    if (value==='sent' || value==='success') return 'sent';
+    if (value==='2' && (record.msgSeq==null || /^[1-9]\d*$/.test(String(record.msgSeq)))) return 'sent';
+    return null;
+  }
+  // Production Vue may keep the message record on the owning component
+  // without placing any debug fields on the HTML element. Index the current
+  // list once per batch and ignore components inside the message payload.
+  const mountedLists=new WeakMap()
+  function mountedOwners(list,row) {
+    let index=mountedLists.get(list)
+    const live=pair=>!pair.vm.isUnmounted && pair.vm.vnode?.el===pair.host && row.contains(pair.host)
+    const cached=index?.rows.get(row)
+    if (index?.building || cached?.every(live)) return cached?.filter(live) || []
+    let root=list
+    while (root && !root._vnode) root=root.parentElement
+    if (!root) return []
+    index={building:true,rows:new WeakMap()}
+    mountedLists.set(list,index)
+    queueMicrotask(()=>{index.building=false})
+    const pending=[root._vnode],seen=new Set()
+    while (pending.length) {
+      const v=pending.pop()
+      if (!v || typeof v!=='object' || seen.has(v)) continue
+      seen.add(v)
+      const el=v.el
+      if (el?.nodeType===1) {
+        if (!el.contains(list) && !list.contains(el)) continue
+        if (el.matches('.message-content__wrapper,.msg-content-container,.message-content,.reply-element,.forward-msg,.message-tips,.user-name,.avatar-span')) continue
+      }
+      const vm=v.component
+      if (vm && !vm.isUnmounted) {
+        const host=vm.vnode?.el
+        if (host?.nodeType===1 && list.contains(host) && host.matches('.ml-item,.message,.message-native,.message-container')) {
+          const owner=host.closest('.ml-item')
+          if (owner && owner.closest('.ml-list')===list && !host.closest('.message-content__wrapper,.reply-element,.forward-msg')) {
+            let pairs=index.rows.get(owner)
+            if (!pairs) index.rows.set(owner,pairs=[])
+            pairs.push({vm,host})
+          }
+        }
+        pending.push(vm.subTree)
+      }
+      const {children,dynamicChildren}=v
+      if (Array.isArray(children)) for (const node of children) pending.push(node)
+      if (Array.isArray(dynamicChildren)) for (const node of dynamicChildren) pending.push(node)
+      if (v.suspense?.activeBranch) pending.push(v.suspense.activeBranch)
+    }
+    return index.rows.get(row) || []
+  }
+  function mountedMessageInfo(row) {
+    if (!row?.isConnected || row.ownerDocument!==document || !row.classList?.contains('ml-item')) return null
+    const list=row.closest('.ml-list')
+    if (!list || !list.closest('.chat-msg-area')) return null
+    const expected=(row.dataset.msgId || row.dataset.messageId || row.dataset.msgid || row.id).replace(/^(?:ml-item-|msg-)(?=\d+$)/,'')
+    const room=list.closest('[data-fq-group-key],[data-peer-uid],[data-group-id],[data-chat-id]')?.dataset || list.dataset
+    let id,chatType,sendState
+    try {
+      for (const {vm} of mountedOwners(list,row)) {
+        const props=vm.props
+        const item=props?.msgRecord ?? props?.messageRecord ?? props?.item?.msgRecord ?? props?.item?.data
+        if (!item) continue
+        const key=idOf(item)
+        if (!key || (expected && expected!==key) || !matchesRoom(item,room) || !matchesRoom(props,room)) continue
+        if (id && key!==id) return null
+        id=key
+        const type=String(item.chatType ?? props.chatType ?? '').toLowerCase()
+        if (type) {
+          if (chatType && chatType!==type) return null
+          chatType=type
+        }
+        const flag=recordSendState(item)
+        if (flag==='failed' || (flag==='sending' && sendState!=='failed') || !sendState) sendState=flag
+      }
+    } catch { return null }
+    return id ? {chatType,sendState} : null
+  }
+
+  // The title may contain device indicators that are absent from the
+  // selected conversation name. Only strip these when comparing a DM.
+  function selectedKind(row) {
+    let result=elementKind(row)
+    if (result) return result
+    const take=value=>{
+      const kind=chatKind(value)
+      if (kind) result=result && result!==kind ? 'conflict' : kind
+    }
+    try {
+      boundRecent(row,(item,owner,cover)=>take(item.chatType || item.peer?.chatType || owner.chatType || cover))
+      for (const {vm,cover} of sidebarOwners(row)) {
+        if (cover && vm.props?.uid) take(vm.props.type)
+        else take(vm.props?.chatType)
+      }
+    } catch { return '' }
+    return result==='conflict' ? '' : result
+  }
+  function dmTitleMatches(label,current) {
+    if (!label || !current) return false
+    const match=text=>comparableTitle(titleKey(text))===comparableTitle(current)
+    if (match(label.textContent) || match(label.textContent.replace(/\s*[🔋🪫]\ufe0f?\s*$/u,''))) return true
+    const primary=label.querySelector('.text-ellipsis,.nickname,.contact-name')
+    return !!primary && match(primary.textContent)
+  }
+  function renderedKind(row) {
+    const api=window.ForgeQQThemeMessages
+    return chatKind(api?.getMessageChatType ? api.getMessageChatType(row) : mountedMessageInfo(row)?.chatType)
+  }
+  function receiptFor(row) {
+    const api=window.ForgeQQThemeMessages
+    const status=api?.getMessageSendState?.(row)
+    if (status || api?.getMessageChatType) return status
+    return mountedMessageInfo(row)?.sendState
+  }
+
   function privateChat(list, rows) {
     const area=list.closest(AREA)
     const owner=list.closest(TYPE) || rows.find(info=>info.typeHint)?.el
@@ -634,14 +763,14 @@
     const label=panel && currentLabel(panel,list)
     const heading=groupTitle(label)
     const selectedRow=view?.active
-    const title=titleKey(label?.textContent)
-    if (selectedRow?.row.isConnected && (titleKey(selectedRow.title)===title || titleKey(selectedRow.title)===heading.name)) {
-      const kind=elementKind(selectedRow.row)
-      if (kind) return kind==='dm'
-    }
-    if (heading.count || (heading.amount && heading.name && titleKey(selectedRow?.title)!==title)) return false
+    const matches=selectedRow?.row.isConnected && dmTitleMatches(label,selectedRow.title)
+    if (selectedRow?.kind && (matches || comparableTitle(selectedRow.title)===comparableTitle(heading.name)))
+      return selectedRow.kind==='dm'
+    if (heading.count || (heading.amount && heading.name && !matches)) return false
     for (const info of rows) {
       if (!info.current) continue
+      const bound=renderedKind(info.el)
+      if (bound) return bound==='dm'
       const message=info.el.getElementsByClassName('message')[0]
       try {
         const props=message?.$props || message?.__vueParentComponent?.props || message?.__vnode?.props
@@ -654,8 +783,9 @@
     }
     if (rows.some(info=>info.current?.label?.badge || info.current?.label?.title)) return false
     const pane=list.closest('.aio,.message-panel') || panel
-    if (pane?.querySelector('.group-panel:not([hidden]),.group-info:not([hidden]),.group-member-list:not([hidden]),.group-announcement,.chat-header__group-member-count')) return false
-    if (selectedRow?.title && titleKey(selectedRow.title)===title && !selectedRow.name) return true
+    const sidebar=pane?.querySelector('.group-panel,.group-info,.group-member-list,.group-announcement,.chat-header__group-member-count')
+    if (sidebar && !sidebar.closest('[hidden],[aria-hidden="true"],[style*="display: none"],[style*="display:none"]')) return false
+    if (matches && !selectedRow.name) return true
     if (rows.some(info=>info.current && !info.current.own && info.current.sender.nick)) return false
     return rows.some(info=>info.current && !info.current.own)
   }
@@ -771,7 +901,7 @@
               !node.contains(box) && !node.closest('button,[role="button"],a')) spinners.push(node)
         }
       }
-      const ack=!failed && !sending && window.ForgeQQThemeMessages?.getMessageSendState?.(row)
+      const ack=!failed && !sending && receiptFor(row)
       state=failed || ack==='failed' ? 'failed' : sending || ack==='sending' ? 'sending' :
         sent || ack==='sent' ? 'sent' : null
     }
@@ -1404,6 +1534,22 @@
     const full=cleanPreview(candidate.getAttribute('title') || candidate.getAttribute('aria-label') || title.getAttribute('title'))
     return !text || (text.endsWith('…') && full.startsWith(text.slice(0,-1))) ? full : text
   }
+  function senderNames(item) {
+    const last=item.lastMsg || item.lastMessage || item.lastMsgRecord || item
+    return [last.sendMemberName,last.sendNickName,last.sendRemarkName,last.senderName,
+      last.senderDisplayName,last.senderRemark,item.lastSenderName,item.sendMemberName,
+      item.sendRemarkName,item.senderDisplayName].map(cleanPreview).filter(Boolean)
+  }
+  // A member card can contain either colon. Match the longest complete
+  // sender label with a real delimiter. Never guess using the last colon.
+  function fullSender(names,raw) {
+    let best=''
+    for (const label of names) {
+      if (label.length>best.length && raw.startsWith(label) && /^[：:]\s*\S/s.test(raw.slice(label.length))) best=label
+    }
+    return best
+  }
+
   function recentFor(row,line,author,keys) {
     const group=keys.groupId || row.dataset.groupId
     const peer=keys.peerUid || row.dataset.peerUid
@@ -1448,10 +1594,11 @@
           if (peer && item.peerUid && String(item.peerUid)!==String(peer)) return null
           const last=item.lastMsg || item.lastMessage || item.lastMsgRecord || item
           if (msg && last.msgId && String(last.msgId)!==msg) return null
-          const speakers=[last.sendMemberName,last.sendNickName,last.sendRemarkName,last.senderName,item.lastSenderName].map(cleanPreview).filter(Boolean)
-          if (name && speakers.length && !speakers.includes(name)) return null
+          const speakers=senderNames(item)
+          const verified=keys.fullName || (!author && fullSender(speakers,keys.raw || '')) || name
+          if (verified && speakers.length && !speakers.includes(verified)) return null
           // A title by itself does not identify a sender.
-          if (!group && !peer && !msg && (!(item.groupId || item.peerUin || item.peerUid) || !speakers.includes(name))) return null
+          if (!group && !peer && !msg && (!(item.groupId || item.peerUin || item.peerUid) || !speakers.includes(verified))) return null
           return item
         }
       }
@@ -1468,6 +1615,10 @@
     if (type && type!=='group' && type!=='2') return null
     let group=!!(type || d.groupId || d.fqGroupKey || row.matches('.recent-contact-item--group,[data-fq-group="true"]'))
     const out={uid:'',uin:'',id:'',groupId:d.groupId || '',peerUid:d.peerUid || ''}
+    if (!author && preview) {
+      const raw=cleanPreview(preview.textContent)
+      if (/[：:].*[：:]/s.test(raw)) out.raw=raw
+    }
     let conflict=false
     function take(kind,value) {
       if (typeof value!=='string' && !Number.isSafeInteger(value)) return
@@ -1507,6 +1658,10 @@
     }
     function record(obj) {
       if (!sameRoom(obj)) return
+      if (out.raw) {
+        const full=fullSender(senderNames(obj),out.raw)
+        if (full && full.length>(out.fullName?.length || 0)) out.fullName=full
+      }
       fields(obj)
       for (const msg of [obj,obj.lastMsg,obj.lastMessage,obj.lastMsgRecord,obj.msgRecord]) {
         if (!sameRoom(msg)) continue
@@ -1554,8 +1709,9 @@
           if (!sameRoom(item)) return
           out.bound=true
           const last=item.lastMsg || item.lastMessage || item.lastMsgRecord || item
-          const labels=[last.sendMemberName,last.sendNickName,last.sendRemarkName,last.senderName,item.lastSenderName].map(cleanPreview).filter(Boolean)
-          if (name && labels.length && !labels.includes(name)) { conflict=true;return }
+          const labels=senderNames(item)
+          const verified=(out.raw && fullSender(labels,out.raw)) || name
+          if (verified && labels.length && !labels.includes(verified)) { conflict=true;return }
           if (kind) group=true
           take('message',last.msgId)
           record(item)
@@ -1572,6 +1728,7 @@
       } catch { /* Optional list binding lost during a virtual-list update. */ }
     }
     if (conflict) return null
+    delete out.raw
     out.group=group
     return out
   }
@@ -2072,6 +2229,12 @@
     const title=sessionName(row)
     const imageTitle=active && !title && !!row.querySelector('.main-info img,.rc-name img,.item__info .text-ellipsis img,.main-info [role="img"]')
     const hint=name && line && !native ? summarySender(row,line,summary,author) : null
+    if (hint?.fullName && hint.fullName!==name) {
+      const slot=summarySlots.get(line)
+      name=hint.fullName
+      mark(slot,'data-tqq-author',name)
+      mark(slot,'data-tqq-excerpt',cleanPreview(summary.textContent).slice(name.length+1).trimStart())
+    }
     const id=chatKey(row) || (hint?.group && (hint.groupId || hint.peerUid)) || ''
     const authorKey=line?.dataset.fqSenderKey || hint?.uid || hint?.uin || hint?.id || row.dataset.fqSenderKey
     const group=id ? 'id:'+id : title ? 'title:'+title : ''
@@ -2085,7 +2248,8 @@
     if (old && (old.line!==line || !!native || old.name!==clean(name) || old.marker!==marker ||
         old.group!==group || old.title!==title || old.local!==hint?.local || faces.get(row)?.thumb.parentElement!==line)) clearFace(row)
     const tileKey=hint && group && authorKey && JSON.stringify([group,authorKey,uin || '',hint?.uid || ''])
-    const meta={row,line,name:clean(name),authorKey,group,id,title,imageTitle,native,active,marker,uin,summary,author,local:hint?.local,tileKey}
+    const kind=active ? selectedKind(row) : ''
+    const meta={row,line,name:clean(name),authorKey,group,id,title,imageTitle,native,active,marker,uin,summary,author,local:hint?.local,tileKey,kind}
     view.rows.set(row,meta)
     if (!old || old.group!==group || old.title!==title || old.active!==active) view.reindex=true
     if (active && (view.active?.row===row || view.reindex)) view.active=meta
@@ -2134,10 +2298,10 @@
       const namePrefix = parts && parts[1].trim()
       if (label && label!==raw) {
         name=label
-        summary=namePrefix===name ? parts[3] : raw
+        summary=fullSender([name],raw) ? raw.slice(name.length+1).trimStart() : raw
         if (preview.contains(author) && summary===raw && raw.startsWith(author.textContent.trim()))
           summary=raw.slice(author.textContent.trim().length).replace(/^[：:\s]+/,'')
-      } else if (parts && (group || parts[2]==='：') && !/^(?:https?|ftp|草稿|文件|通知|系统消息|群公告|\d{1,2})$/i.test(namePrefix)) {
+      } else if (parts && (group || parts[2]==='：' || selectedKind(row)==='group') && !/^(?:https?|ftp|草稿|文件|通知|系统消息|群公告|\d{1,2})$/i.test(namePrefix)) {
         name=namePrefix
         summary=parts[3]
       }

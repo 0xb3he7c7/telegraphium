@@ -5442,7 +5442,8 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
    while the rail and the gutters sample the same wallpaper as the chat. */
 @media (min-width: 820px) and (min-height: 520px) {
   html[data-tqq-native][data-tqq-desktop] body .global-container {
-    & .container-content {
+    & .container-content, & .chat-msg-area {
+      background-attachment: fixed !important;
       background-color: var(--tqq-chat-base,var(--tqq-wall-base)) !important;
       background-image: var(--tqq-chat-images,var(--tqq-art,none),var(--tqq-wall)) !important;
       background-position: center !important;
@@ -5451,8 +5452,14 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
       background-blend-mode: var(--tqq-blend),normal,normal,normal !important;
     }
     & :is(.container-content-view,.message-panel,.two-col-layout,.two-col-layout__main,
-          .aio[data-tqq-chat-host],[data-tqq-conversation],.chat-msg-area,
+          .aio[data-tqq-chat-host],[data-tqq-conversation],
           [data-tqq-directory-idle],[data-tqq-empty-directory],[data-tqq-notices]) {
+      background: transparent !important;
+    }
+    /* The actual scroll view uses the class ml-root, not just #ml-root.
+       Clear only the transcript shells, not the content of any message. */
+    & .chat-msg-area :is(.chat-msg-area__vlist,.ml-area,.ml-root,.ml-container,.ml-list,#ml-root,
+        .q-scroll-view,.scroll-view__content,.viewport-list__inner):not(.ml-item *) {
       background: transparent !important;
     }
     & .container-sidebar.sidebar {
@@ -5460,17 +5467,29 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
       backdrop-filter: blur(18px) saturate(135%) !important;
       box-shadow: inset 0 0 0 1px var(--tqq-rim), inset 0 1px 0 var(--tqq-shine) !important;
     }
+    /* Different QQ builds scroll either the list toggler or the inner
+       q-scroll-view. Round the real view, never clip the scroll owner. */
     & [data-tqq-window-list] {
-      overflow: clip !important;
       border-radius: 20px !important;
       & > .recent-contact {
-        overflow: clip !important;
+        display: flex;
+        flex-direction: column;
+        min-height: 0 !important;
         border-radius: 0 0 20px 20px !important;
         background-clip: padding-box !important;
       }
-      & .recent-contact > .list-toggler {
-        overflow: clip !important;
+      & .recent-contact > :is(.list-toggler,.recent-contact-list) {
+        flex: 1 1 0% !important;
+      }
+      & .recent-contact :is(.list-toggler,.recent-contact-list) {
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
         border-radius: 0 0 19px 19px !important;
+      }
+      & .list-toggler > .recent-contact-list:only-child {
+        height: 100% !important;
+        max-height: 100% !important;
       }
     }
     & [data-tqq-conversation][data-tqq-overlay]::after {
@@ -5516,7 +5535,7 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
       }
     }
     @media (forced-colors: active), (prefers-contrast: more) {
-      & .container-content { background: var(--tqq-paper) !important; }
+      & .container-content, & .chat-msg-area { background: var(--tqq-paper) !important; }
     }
   }
 }

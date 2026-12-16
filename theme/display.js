@@ -2815,7 +2815,8 @@
       mark(cover,'data-tqq-over-chat',cover===head?'bar':'frame')
 
       // Take a fresh measurement after the old header row has left flow.
-      // Only the scroll content gets leading space; it scrolls away with row 1.
+      // Leave QQ's virtual top and bottom padding free to change during
+      // recycling. Native ml-root lists get our fixed inset as a margin.
       const frame=host.getBoundingClientRect()
       const view=area.getBoundingClientRect()
       const clip=port.getBoundingClientRect()
@@ -2831,7 +2832,7 @@
       const reserved=Math.ceil(head.getBoundingClientRect().height)+15
       mark(port,'data-tqq-scroll-inset','')
       set(port,'--tqq-scroll-start',reserved)
-      const positioned=list!==port && (getComputedStyle(list).position==='absolute' ||
+      const positioned=list!==port && (port.matches('.ml-root,.ml-container') || getComputedStyle(list).position==='absolute' ||
         (list.firstElementChild && getComputedStyle(list.firstElementChild).position==='absolute'))
       mark(list,'data-tqq-leading',positioned?'margin':'padding')
       set(list,'--tqq-leading-size',(positioned?gap:base)+reserved)
@@ -3221,7 +3222,7 @@
         set(column,'--tqq-fade-left',Math.max(0,left-frame.left-column.clientLeft))
         set(column,'--tqq-fade-right',Math.max(0,frame.right-right))
         set(column,'--tqq-fade-bottom',Math.max(0,frame.bottom-bottom))
-        const positioned=list!==port && (getComputedStyle(list).position==='absolute' ||
+        const positioned=list!==port && (port.matches('.ml-root,.ml-container') || getComputedStyle(list).position==='absolute' ||
           (list.firstElementChild && getComputedStyle(list.firstElementChild).position==='absolute'))
         mark(port,'data-tqq-scroll-end','')
         mark(list,'data-tqq-trailing',positioned?'margin':'padding')
@@ -3611,3 +3612,4 @@
   }).observe(document.documentElement, { childList: true, subtree: true, attributes:true,
     attributeFilter:['hidden','aria-hidden','data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-peer-type','data-account-id','data-fq-group-key','data-peer-uid','data-chat-id','data-group-id'] })
 })()
+//# sourceURL=telegraphium-display.js

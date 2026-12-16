@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.27",
+  "version": "0.4.28",
   "type": "theme",
-  "description": "全窗壁纸、半透明导航、顶栏渐隐模糊、侧栏搜索和禁言提示。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
+  "description": "恢复会话列表滚动和贯穿壁纸，配合 ForgeQQ 展示层保护历史阅读位置。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

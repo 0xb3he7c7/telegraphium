@@ -1,5 +1,5 @@
 /*
- * telegraphium 0.4.10  |  Telegram for macOS visual treatment for Mac QQ
+ * telegraphium 0.4.11  |  Telegram for macOS visual treatment for Mac QQ
  * Local styling. display.js groups adjacent rows and defines the glass effect.
  * Repeated region labels can occur on many different semantic parts.
  * Scope geometry locally. Do not broadcast layout variables to every label.
@@ -26,6 +26,8 @@
   --tqq-float: rgb(255 255 255 / 94%);
   --tqq-rim: rgb(255 255 255 / 54%);
   --tqq-in: #fff;
+  --tqq-special-bg: #dff5e3;
+  --tqq-special-fg: #24713c;
   --tqq-out: #e1ffc7;
   --tqq-in-time: #747b80;
   --tqq-out-time: #318238;
@@ -60,7 +62,7 @@
   --tqq-name-violet: #ba91ff;
   --tqq-name-green: #73ce94;
   --tqq-name-cyan: #57c9d7;
-  --tqq-name-blue: #73bcff;
+  --tqq-name-blue: #378ad1;
   --tqq-name-pink: #f27ca9;
   --tqq-ink: #f4f6f8;
   --tqq-meta: #abbcca;
@@ -77,13 +79,21 @@
   --tqq-composer: rgb(30 43 60 / 74%);
   --tqq-float: rgb(39 51 65 / 97%);
   --tqq-rim: rgb(205 233 255 / 12%);
-  --tqq-in: #233447;
+  --tqq-in: #1e2c3b;
+  --tqq-chat-ink: #fff;
+  --tqq-chat-base: #101820;
+  --tqq-chat-images: none;
+  --tqq-special-fg: #4aad51;
+  --tqq-special-bg: #284641;
+  --tqq-quote-green: #3fa91f;
+  --tqq-quote-green-bg: #22393a;
+  --tqq-quote-blue-bg: #20364b;
   --tqq-out: #3a67a2;
-  --tqq-in-time: #9fb4c7;
+  --tqq-in-time: #b1c3d5;
   --tqq-out-time: #dbedff;
   --tqq-quote: rgb(152 210 255 / 13%);
   --tqq-surface-shadow: 0 1px 5px #0002, 0 0 0 .5px #0003;
-  --tqq-bubble-shadow: 0 1px 2px #0003;
+  --tqq-bubble-shadow: none;
   --tqq-wall-base: #0d1826;
   --tqq-wall:
     radial-gradient(ellipse at 95% 95%, #283747, transparent 72%),
@@ -238,8 +248,8 @@
     color: var(--tqq-ink);
   }
   body :is(.chat-msg-area, [data-fq-region="message-area"], .aio:has(.chat-msg-area)) {
-    background-color: var(--tqq-wall-base) !important;
-    background-image: var(--tqq-art, none), var(--tqq-wall) !important;
+    background-color: var(--tqq-chat-base,var(--tqq-wall-base)) !important;
+    background-image: var(--tqq-chat-images,var(--tqq-art, none), var(--tqq-wall)) !important;
     background-position: center !important;
     background-repeat: repeat, no-repeat, no-repeat, no-repeat !important;
     background-size: var(--tqq-doodle-size) auto, 100% 100%, 100% 100%, 100% 100% !important;
@@ -302,7 +312,6 @@
       margin-inline-end: 5px;
       vertical-align: 1px;
     }
-    &:hover { background: var(--tqq-hover); }
     &:is([data-fq-selected="true"],[aria-selected="true"],.recent-contact-item--selected,.recent-contact-item--active,.active) {
       --tqq-row-ink: white;
       --tqq-row-meta: rgb(255 255 255 / 92%);
@@ -621,7 +630,7 @@
   /* Some hosts put the reply body inside .reply-message__inner as well.
      Only the author and excerpt may carry the accent, never a common parent. */
   body .chat-msg-area .message-container .msg-content-container {
-    --tqq-reference-color: var(--tqq-accent);
+    --tqq-reference-color: var(--tqq-reply-tint, var(--tqq-accent));
     & :is(.reply-element,.reply-message__inner,[data-fq-part="quote"]):has(.reply-title,.reply-content,[data-fq-part="quote-title"],[data-fq-part="quote-content"]) {
       border: none !important;
       background: transparent !important;
@@ -631,6 +640,12 @@
       min-height: 0 !important;
       padding: 0 !important;
       margin: 0 !important;
+      box-sizing: border-box !important;
+      display: block !important;
+      max-width: 100% !important;
+      width: auto !important;
+      gap: 0 !important;
+      opacity: 1 !important;
       &::before { background: none !important; border: 0 !important; box-shadow: none !important; }
     }
     & :is(.reply-title,.reply-content,[data-fq-part="quote-title"],[data-fq-part="quote-content"]) {
@@ -646,23 +661,32 @@
       border: none !important;
       border-inline-start: 3px solid var(--tqq-reference-color) !important;
       box-shadow: none !important;
-      background: color-mix(in srgb, var(--tqq-reference-color) 12%, transparent) !important;
-      padding: 0 8px !important;
+      background: var(--tqq-reply-fill,color-mix(in srgb, var(--tqq-reference-color) 10%, var(--tqq-bubble,var(--tqq-in)))) !important;
+      padding: 0 8px 0 5px !important;
+      opacity: 1 !important;
+      -webkit-text-fill-color: currentColor !important;
       margin: 0 !important;
       white-space: nowrap !important;
       overflow: hidden;
       text-overflow: ellipsis;
-      font: 400 13px/17px var(--tqq-type) !important;
+      font: 400 12.5px/16px var(--tqq-type) !important;
       text-align: start !important;
       color: var(--tqq-ink) !important;
       &::before { border: none !important; background: transparent !important; box-shadow:none !important; }
     }
     & :is(.reply-title,[data-fq-part="quote-title"]) {
       border-radius: 6px 6px 0 0 !important;
-      padding-block-start: 4px !important;
-      margin-block-start: 3px !important;
+      padding-block-start: 3px !important;
+      margin-block-start: 6px !important;
+      height: 19px !important;
+      font: 500 13px/16px var(--tqq-type) !important;
       color: var(--tqq-reference-color) !important;
-      font-weight: 600 !important;
+      & > :is(span,.text-ellipsis,.nickname):not(:has(svg,.q-icon)) {
+        font: inherit !important;
+        color: inherit !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
       cursor: pointer;
       & > svg, & > :is(span,div,button):has(> .q-icon:only-child),
       & :is(.q-icon,.reply-jump,.jump-to-message,.reply-title__icon,.reply-title__arrow,
@@ -707,14 +731,22 @@
 
     & :is(.reply-content,[data-fq-part="quote-content"]) {
       border-radius: 0 0 6px 6px !important;
-      padding-block-end: 4px !important;
-      margin-block-end: 5px !important;
+      padding-block-end: 3px !important;
+      margin-block-end: 4px !important;
+      &:not(:has(img,video,.pic-element,[data-fq-part="image"])) {
+        height: 19px !important;
+        & :is(span,div):not(.q-icon) {
+          line-height: 16px !important;
+          font-weight: 400 !important;
+          color: inherit !important;
+        }
+      }
       & :is(.text-normal,.text-element,.text-element--at) {
         display: inline !important;
         white-space: nowrap !important;
-        font-size: 13px !important;
-        font-weight: 400;
-        line-height: 17px !important;
+        font-size: 12.5px !important;
+        font-weight: 400 !important;
+        line-height: 16px !important;
         color: inherit !important;
       }
       & :is(.pic-element,[data-fq-part="image"],.pic-element img) {
@@ -1321,8 +1353,8 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     --bg_bottom_secondary: transparent;
     --bg_bottom_standard: transparent;
     --inputAreaBgColor: transparent;
-    background-color: var(--tqq-wall-base) !important;
-    background-image: var(--tqq-art,none),var(--tqq-wall) !important;
+    background-color: var(--tqq-chat-base,var(--tqq-wall-base)) !important;
+    background-image: var(--tqq-chat-images,var(--tqq-art,none),var(--tqq-wall)) !important;
     background-position: center !important;
     background-repeat: repeat,no-repeat,no-repeat,no-repeat !important;
     background-size: var(--tqq-doodle-size) auto,100% 100%,100% 100%,100% 100% !important;
@@ -1460,6 +1492,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
      No nickname, avatar, message text or common direction is an identity key.
      Untagged rows are rendered as individual messages. */
   body :is(.chat-msg-area,[data-fq-region="message-list"]) {
+    --tqq-ink: var(--tqq-chat-ink,#131414);
     --tqq-label: #246cab;
     --tqq-run-gap: 4px;
   }
@@ -1575,7 +1608,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       width: auto !important;
       max-width: 100%;
       margin: 0 !important;
-      padding: 5px var(--tqq-inset) 0 !important;
+      padding: 6px var(--tqq-inset) 0 !important;
       background: transparent !important;
       border: 0 !important;
       box-shadow: none;
@@ -1586,7 +1619,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     }
     & > .user-name > :is(.text-ellipsis, .nickname, .user-name__text) {
       min-width: 0;
-      margin: 0 auto 0 0 !important;
+      margin: 0 !important;
       order: 0;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1666,6 +1699,28 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     }
     & .message-content > .pic-element + .pic-element { margin-inline-start: 3px; }
     & .message-content > .pic-element + .text-element { display: block; }
+    /* In a reply only its last text line reserves clock width. The preview
+       spans the complete inner width, even when it is the widest content. */
+    &[data-tqq-reply] {
+      --tqq-body-bottom: 5px;
+      & > .message-content__wrapper { position: relative !important; }
+    }
+    &[data-tqq-reply="inline"] > .message-content__wrapper[data-tqq-clock] {
+      & > .msg-content-container { padding-inline-end: var(--tqq-inset) !important; }
+      &::after {
+        position: absolute;
+        inset: auto 13px 7px auto;
+        margin: 0 !important;
+      }
+      & [data-tqq-reserve-clock]::after {
+        content: "";
+        display: inline-block;
+        width: 38px;
+        height: 0;
+        vertical-align: baseline;
+        pointer-events: none;
+      }
+    }
     & > .message-content__wrapper:has(> .message-tips .reaction-item) {
       display: grid !important;
       grid-template-columns: minmax(0,1fr) auto auto;
@@ -1720,7 +1775,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
    * virtual scroller's height, transform, scroll position and dividers alone. */
   body .chat-msg-area .ml-item:has(.message-container > .message-content__wrapper):not(:has(:is(.message__timestamp,[data-fq-part="time-divider"]):not([data-tqq-inline]))) {
     margin-block: 0 !important;
-    padding-block: 7px 0 !important;
+    padding-block: 5px 0 !important;
     &:is([data-fq-run="middle"],[data-fq-run="last"],[data-tqq-run="middle"],[data-tqq-run="last"]) {
       padding-block-start: var(--tqq-run-gap,4px) !important;
     }
@@ -1769,18 +1824,23 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
   body :is([data-fq-region="message-item"],.chat-msg-area .ml-item):is([data-fq-run="first"],[data-fq-run="middle"],[data-tqq-run="first"],[data-tqq-run="middle"]) {
     --tqq-tail: none;
     margin-block-end: 0;
-    & .message-container > :is(.avatar-native,.avatar-span,.message-container__avatar,[data-fq-part="avatar"]) { visibility: hidden !important; }
+    & .message-container > :is(.avatar-native,.avatar-span,.message-container__avatar,[data-fq-part="avatar"]) {
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
     & .message-container { margin-block-end: 0 !important; }
-    & .message-container:not(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])::before { border-end-start-radius: 6px; }
+    & .message-container:not(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])::before { border-end-start-radius: 8px; }
     & .message-container:is(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])::before { border-end-end-radius: 6px; }
   }
   body :is([data-fq-region="message-item"],.chat-msg-area .ml-item):is([data-fq-run="middle"],[data-fq-run="last"],[data-tqq-run="middle"],[data-tqq-run="last"]) {
     --tqq-name-height: 0px;
     --tqq-body-top: 7px;
     margin-block-start: var(--tqq-run-gap);
+    & .message-container[data-tqq-reply] { --tqq-body-top: 1px; }
     & .message-container { margin-block-start: 0 !important; }
     & .message-container > :is(.user-name,.message-container__sender-name,[data-fq-part="sender-name"]) { display: none !important; }
-    & .message-container:not(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])::before { border-start-start-radius: 6px; }
+    & .message-container:not(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])::before { border-start-start-radius: 8px; }
     & .message-container:is(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])::before { border-start-end-radius: 6px; }
   }
 
@@ -2023,9 +2083,6 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     box-sizing: border-box;
   }
   [data-fq-region="session-item"][data-fq-muted="true"] { --tqq-row-mark: var(--tqq-muted-badge); }
-  body [data-fq-region="session-item"]:not([data-fq-selected="true"]):hover {
-    background-color: var(--tqq-hover) !important;
-  }
   body [data-fq-region="session-item"][data-fq-selected="true"] {
     --tqq-row-ink: white;
     --tqq-row-meta: rgb(255 255 255 / 92%);
@@ -2919,7 +2976,7 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     order: 1;
     flex: none;
     align-self: flex-end;
-    margin: 0 10px 6px auto;
+    margin: 0 13px 7px auto;
     padding: 0;
     white-space: nowrap;
     pointer-events: none;
@@ -2964,9 +3021,9 @@ body :is(.chat-msg-area .message-container > .user-name,[data-fq-region="message
 :is(html, body):is(.q-theme-tokens-dark, [q-theme="dark"]) :is(.chat-msg-area .message-container > .user-name,[data-fq-region="message-container"]) {
   --tqq-title-ink: #b0c1d1;
   --tqq-owner-ink: #ffcc58;
-  --tqq-owner-bg: #ffbc3028;
+  --tqq-owner-bg: #ffbc3038;
   --tqq-admin-ink: #53dfd1;
-  --tqq-admin-bg: #16c4b626;
+  --tqq-admin-bg: #16c4b636;
 }
 body .chat-msg-area .message-container > .user-name:is([data-fq-role="owner"],:has(> [data-fq-role="owner"],> .group-member-label--owner,> :is(.member-role,.group-member-label,[data-fq-part="group-role"]):is([title="群主"],[aria-label="群主"]))),
 body .chat-msg-area :is(.ml-item,.message-container)[data-fq-role="owner"] .user-name,
@@ -3026,6 +3083,31 @@ body .chat-msg-area .message-container > .user-name :is(.user-title,.group-title
   display: none !important;
 }
 
+
+/* Apply the accent to the visible title itself, including nested QQ tags.
+   Use the name only if QQ exposes a role without a separate title. */
+body .chat-msg-area [data-tqq-role] .message-container > .user-name {
+  & :is(.group-title,.user-title,[data-fq-part="group-title"],[data-tqq-badge="title"]) {
+    font: 400 11.5px/15px var(--tqq-type) !important;
+  }
+}
+body .chat-msg-area [data-tqq-role="neutral"] .message-container > .user-name [data-tqq-custom] {
+  background: var(--tqq-special-bg) !important;
+  color: var(--tqq-special-fg) !important;
+  padding: 1px 5px !important;
+}
+body .chat-msg-area :is([data-tqq-role="owner"],[data-tqq-role="admin"]) .message-container > .user-name
+  :is(.group-title,.user-title,[data-fq-part="group-title"],[data-tqq-badge="title"]:not(:has(.group-title,.user-title,[data-fq-part="group-title"]))),
+body .chat-msg-area [data-tqq-role-only] .message-container > .user-name > :is(.nickname,.text-ellipsis,.user-name__text):not([data-tqq-badge]) {
+  color: var(--tqq-label-fg) !important;
+  background: var(--tqq-label-bg) !important;
+  border-radius: 10px !important;
+  padding: 1px 5px !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+body .chat-msg-area [data-tqq-role] .message-container > .user-name [data-tqq-badge="role"] {
+  display: none !important;
+}
 
 /* Contacts: constrain repeated host markers to their actual surfaces. */
 body [data-tqq-directory] {
@@ -3315,7 +3397,6 @@ body :is(.recent-contact,[data-fq-region="session-list"]) {
         background: var(--tqq-paper) !important;
         box-shadow: none !important;
         & .item__content, & .item__content::before { background: transparent !important; box-shadow: none !important; }
-        &:hover { background: var(--tqq-hover) !important; }
       }
       & .item__summary { position: relative; padding-inline-end: 18px !important; box-sizing: border-box; min-width: 0; }
       & .item__summary::after, & > [data-fq-part="preview"]::after {
@@ -3329,6 +3410,18 @@ body :is(.recent-contact,[data-fq-region="session-list"]) {
       }
       & .item__summary::after { position: absolute; inset: auto 0 1px auto; }
       & > [data-fq-part="preview"]::after { float: right; margin-inline-start: 4px; }
+    }
+    /* QQ and the theme used to paint two independent overlays on hover. */
+    --overlay_hover: transparent;
+    &:hover :is(.item__content,.item__summary)::after { box-shadow: none !important; }
+    &:hover .item__content::after { background: transparent !important; }
+    &:hover:not([data-fq-selected="true"],[aria-selected="true"],.recent-contact-item--selected,.recent-contact-item--active,.active) {
+      background: var(--tqq-paper) !important;
+      box-shadow: none !important;
+      &::before, & .item__content, & .item__content::before, & .item__content::after {
+        background: transparent !important;
+        box-shadow: none !important;
+      }
     }
     /* Three baselines fit QQ's 64px virtual row. Never change its height. */
     & .item__content:has([data-tqq-speaker]) {
@@ -3352,8 +3445,8 @@ body :is(.recent-contact,[data-fq-region="session-list"]) {
       & > :not([data-tqq-excerpt]) { flex: none; }
       & > :is(.summary-bubble,.q-badge,.unread-count) { margin-inline-start: auto; }
       & > :is(.summary-sender,.sender-name,.group-nick,[data-fq-part="preview-sender"]) { display: none !important; }
-      &[data-tqq-initial], &:has([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) { --tqq-author-inset: 19px; }
-      &[data-tqq-initial]::before, & :is([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) {
+      &:has([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) { --tqq-author-inset: 19px; }
+      & :is([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]) {
         position: absolute;
         inset: 0 auto auto 0;
         margin: 0;
@@ -3367,12 +3460,6 @@ body :is(.recent-contact,[data-fq-region="session-list"]) {
         pointer-events: none;
       }
       & > [data-tqq-speaker-face] { background-size: cover; background-position: center; }
-      &[data-tqq-initial]::before {
-        content: attr(data-tqq-initial);
-        background: #698acb;
-        color: white;
-        font: 500 10px/15px var(--tqq-type);
-      }
       & [data-tqq-excerpt] {
         display: block !important;
         flex: 1 1 auto;
@@ -3413,6 +3500,13 @@ body :is(.recent-contact,[data-fq-region="session-list"]) {
 /* Match the Mac client's regular system text and medium speaker names.
    Both lines begin inside the same 11px text inset. Leave icons and code alone. */
 body :is(.chat-msg-area,[data-fq-region="message-list"]) {
+  & [data-tqq-quote-color="0"] { --tqq-reply-tint: var(--tqq-name-red); }
+  & [data-tqq-quote-color="1"] { --tqq-reply-tint: var(--tqq-name-amber); }
+  & [data-tqq-quote-color="2"] { --tqq-reply-tint: var(--tqq-name-violet); }
+  & [data-tqq-quote-color="3"] { --tqq-reply-tint: var(--tqq-quote-green,var(--tqq-name-green)); --tqq-reply-fill: var(--tqq-quote-green-bg); }
+  & [data-tqq-quote-color="4"] { --tqq-reply-tint: var(--tqq-name-cyan); }
+  & [data-tqq-quote-color="5"] { --tqq-reply-tint: var(--tqq-name-blue); --tqq-reply-fill: var(--tqq-quote-blue-bg); }
+  & [data-tqq-quote-color="6"] { --tqq-reply-tint: var(--tqq-name-pink); }
   & [data-tqq-name-color="0"] { --tqq-label: var(--tqq-name-red); }
   & [data-tqq-name-color="1"] { --tqq-label: var(--tqq-name-amber); }
   & [data-tqq-name-color="2"] { --tqq-label: var(--tqq-name-violet); }
@@ -3539,7 +3633,6 @@ body:not([data-fq-theme-runtime]):not(:has([data-fq-region])) .contact-layout .l
 body:not([data-fq-theme-runtime]):not(:has([data-fq-region])) .two-col-layout__aside :is(.recent-contact-item .item__content, .list-item.contact-item)::before {
   border-radius: inherit !important;
 }
-body:not([data-fq-theme-runtime]):not(:has([data-fq-region])) .two-col-layout__aside .recent-contact-item:not(.recent-contact-item--selected):hover .item__content,
 body:not([data-fq-theme-runtime]):not(:has([data-fq-region])) .two-col-layout__aside :is(.list-item.contact-item, .q-collapse-item__header):hover {
   background-color: var(--tqq-hover) !important;
 }

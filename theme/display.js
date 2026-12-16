@@ -299,7 +299,7 @@
       if (part==='image' || /(?:^|\s)pic-element(?:\s|$)/.test(classes)) hints.media=true
       if ((part==='text' || node.classList.contains('text-normal')) && node.childNodes.length===1 &&
           node.firstChild.nodeType===3 && node.firstChild.length<=32 && soloEmoji.test(node.firstChild.nodeValue.trim())) hints.sticker=true
-      if (part==='sticker' || /(?:^|\s)(?:market-face|market-face-element|face-element|face-element--big|face-element--large|big-face-element|big-emoji|mix-message__container--market-face|mix-message__container--face)(?:\s|$)/.test(classes)) hints.sticker=true
+      if (part==='sticker' || /(?:^|\s)(?:market-face|market-face-element|face-element|face-element--big|face-element--large|big-face-element|big-emoji|mix-message__container--lottie-face|mix-message__container--market-face|mix-message__container--face)(?:\s|$)/.test(classes)) hints.sticker=true
       if (part==='message-time' || node.tagName==='TIME' ||
           /(?:^|\s)(?:only-time|message-time|msg-time|message__time|message-container__time|timestamp|user-name__time|message__time-info|time)(?:\s|$)/.test(classes) ||
           node.getAttributeNames().some(isClockField))
@@ -829,6 +829,11 @@
     }
     return {year:d.getFullYear(),month:d.getMonth()+1,day:d.getDate()}
   }
+  // A time-only label is not a date boundary. Keep real calendar, system
+  // and unread boundaries even if the same person posts a forwarded card.
+  function timeOnly(node) {
+    return node?.matches(SEPARATOR) && /^\d{1,2}[:：]\d{2}(?:[:：]\d{2})?$/.test(node.textContent.trim())
+  }
   function consecutive(a, b) {
     if (!a || !b || a.hostRun || b.hostRun || b.divider || a.own !== b.own) return false
     if (a.clock && b.clock) {
@@ -839,7 +844,7 @@
       // A minute-only divider has no second component. It cannot prove
       // reversed ordering within that minute.
       const gap=b.clock.time-a.clock.time
-      if ((gap<0 && a.clock.label!==b.clock.label) || gap>300) return false
+      if (gap<0 && a.clock.label!==b.clock.label && !(a.clock.day && b.clock.day)) return false
     }
     if (a.own) return true
     const x = a.sender, y = b.sender
@@ -1008,9 +1013,9 @@
     const text=plain ? payload.textContent.trim() : ''
     const glyph=plain && text.length<=32 && soloEmoji.test(text)
     const sticker=plain && (glyph || (
-      (payload.matches('.mix-message__container--market-face,.mix-message__container--face') || payload.querySelector(face)) &&
+      (payload.matches('.mix-message__container--market-face,.mix-message__container--lottie-face,.mix-message__container--face') || payload.querySelector(face)) &&
       ![...payload.querySelectorAll('.text-normal,.text-element')].some(node=>!node.closest(face) && node.textContent.trim())))
-    const small=sticker && !payload.classList.contains('mix-message__container--market-face') &&
+    const small=sticker && !payload.matches('.mix-message__container--market-face,.mix-message__container--lottie-face') &&
       !payload.querySelector('.market-face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji') &&
       (glyph || payload.querySelectorAll('.face-element').length===1 || payload.classList.contains('mix-message__container--face'))
     mark(box,'data-tqq-emoji',small ? '' : null)
@@ -1077,7 +1082,7 @@
 
   function inspect(el, state, previous) {
     if (!el.classList.contains('ml-item') && el.dataset.fqRegion!=='message-item')
-      return {el,break:el.hasAttribute('data-tqq-inline') || visibleDivider(el),
+      return {el,break:!timeOnly(el) && visibleDivider(el),
         segment:el.matches(SEPARATOR) ? timeOf(el) || timeOf(el.querySelector('.babble,time,[title]')) : null}
     const box = el.getElementsByClassName('message-container')[0] || el.querySelector(boxSelector)
     let wrapper, avatar, name, payload, tips
@@ -1089,6 +1094,8 @@
       else if (c.contains('avatar-span') || c.contains('avatar-native') || c.contains('message-container__avatar') || p==='avatar') avatar=node
     }
     const {divider,notice,times,quote,media,sticker,video}=rowHints(el)
+    if (!wrapper && !notice && timeOnly(divider))
+      return {el,break:false,segment:timeOf(divider),standalone:divider}
     if (!wrapper || notice || el.matches(NOTICE)) return {el,box,wrapper,divider}
     payload=wrapper.getElementsByClassName('msg-content-container')[0]
     const own = box.classList.contains('message-container--self') || box.classList.contains('message-container--align-right') ||
@@ -1109,7 +1116,7 @@
     if (el.hidden || el.matches('.lz-duplicate,[aria-hidden="true"]') || sending==='failed') return info
     const person=sender(box,el,{name,avatar,clockNode:info.clockNode})
     info.current={own, sender:person, clock:info.groupClock,
-      divider:divider && (divider.hasAttribute('data-tqq-inline') || visibleDivider(divider)),
+      divider:divider && !timeOnly(divider) && visibleDivider(divider),
       hostRun:el.hasAttribute('data-fq-run'),label:own ? null : labelFor(el,box,person,state.roles,name)}
     return info
   }
@@ -1122,6 +1129,8 @@
     const room=chatKey(list) || chatKey(list.closest(AREA)) || chatKey(list.closest('.message-panel,.aio'))
     const account=list.closest('[data-account-id]')?.dataset.accountId
     if (state.room!==room || state.account!==account) {
+      const area=list.closest(AREA)
+      if (jumpHistory.get(area)?.list===list) clearHistoryJump(area)
       state.account=account
       state.room=room
       state.clockObserver?.disconnect()
@@ -1171,9 +1180,10 @@
         info.fresh = true
       }
       if (info.break != null) {
-        if (info.break) { prev = null; leadingClock=info.segment }
+        if (info.break) prev=null
+        if (info.break || info.segment) leadingClock=info.segment
         if (separator) paintClock(null,null,separator)
-        separator = el.matches(SEPARATOR) ? el : null
+        separator = info.standalone || (el.matches(SEPARATOR) ? el : null)
         continue
       }
       if (separator) {
@@ -1197,10 +1207,7 @@
     if (separator) paintClock(null,null,separator)
     if (hasCandidates) estimateClocks(rows)
     state.rows=rows
-    if (reorder && readingHistory(list)) {
-      reading.changed=true
-      sampleHistory(reading)
-    }
+    if (reorder && readingHistory(list)) sampleHistory(reading)
     const isPrivate=privateChat(list,rows)
     const changedKind=isPrivate!==list.hasAttribute('data-tqq-private')
     mark(list, 'data-tqq-private', isPrivate ? '' : null)
@@ -1449,6 +1456,9 @@
   // A virtual row may have no data-* ID. Its own bound session and the
   // enclosing list can still supply the peer and the latest sender.
   const previewBatches=new WeakMap()
+  // Only consume QQ's leading notification tokens. The same text in the
+  // message body, in a private chat, or in a draft must survive verbatim.
+  const noticePrefix=/^(?:[\[【](?:[@＠](?:全体成员|全體成員|我)|有新文件|有新檔案)[\]】]\s*)+/
   // Production Vue does not attach component instances to each DOM node.
   // Index only the mounted sidebar. Never use a virtual row's array position.
   const sidebarIndexes=new WeakMap()
@@ -1647,7 +1657,7 @@
     let group=!!(type || d.groupId || d.fqGroupKey || row.matches('.recent-contact-item--group,[data-fq-group="true"]'))
     const out={uid:'',uin:'',id:'',groupId:d.groupId || '',peerUid:d.peerUid || ''}
     if (!author && preview) {
-      const raw=cleanPreview(preview.textContent)
+      const raw=cleanPreview(preview.textContent).replace(noticePrefix,'')
       if (/[：:].*[：:]/s.test(raw)) out.raw=raw
     }
     let conflict=false
@@ -2289,7 +2299,7 @@
       const slot=summarySlots.get(line)
       name=hint.fullName
       mark(slot,'data-tqq-author',name)
-      mark(slot,'data-tqq-excerpt',cleanPreview(summary.textContent).slice(name.length+1).trimStart())
+      mark(slot,'data-tqq-excerpt',cleanPreview(summary.textContent).replace(noticePrefix,'').slice(name.length+1).trimStart())
     }
     const id=chatKey(row) || (hint?.group && (hint.groupId || hint.peerUid)) || ''
     const authorKey=line?.dataset.fqSenderKey || hint?.uid || hint?.uin || hint?.id || row.dataset.fqSenderKey
@@ -2313,7 +2323,10 @@
     if (active || old?.active) scheduleHeading(panel)
     if (line && name && !native && !faces.has(row)) {
       const local=meta.local && thumbnail({src:meta.local})
-      const thumb=local || window.ForgeQQThemeAvatars?.getLastSenderAvatar(row)
+      // With no sender or room key, the host has nothing it can subscribe
+      // to. Skip a second pass over the same mounted QQ components.
+      const keyed=hint && (hint.uid || hint.uin || hint.id || hint.group && id)
+      const thumb=local || (keyed && window.ForgeQQThemeAvatars?.getLastSenderAvatar(row))
       if (thumb) showFace(meta,local?'summary':'host',thumb)
       else {
         if (id || view.titles.get(title)===1) paintPreview(view,meta)
@@ -2352,16 +2365,36 @@
     if (oldSlot && oldSlot!==slot) {
       mark(oldSlot,'data-tqq-author',null)
       mark(oldSlot,'data-tqq-excerpt',null)
+      mark(oldSlot,'data-tqq-plain-preview',null)
     }
     summarySlots.set(line,slot)
     const author = line.querySelector('.summary-sender,.sender-name,.group-nick,[data-fq-part="preview-sender"]')
     const face = line.querySelector('.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]')
     const type = (row.dataset.fqChatType || row.dataset.chatType || row.dataset.fqConversationType || '').toLowerCase()
     const group = elementKind(row)==='group' || row.matches('.recent-contact-item--group,[data-fq-group="true"]')
-    let name=null, summary=null
+    let name=null, summary=null, plain=null, mention=false
+    if (line.childElementCount>1 || line.firstElementChild?.hasAttribute('data-tqq-prefix')) {
+      for (const el of line.children) if (el.hasAttribute('data-tqq-prefix')) mark(el,'data-tqq-prefix',null)
+    }
     if (preview && (!type || group) && !row.matches('.is-draft,[data-fq-draft="true"]') && !line.querySelector('button,[contenteditable],.draft,.summary-draft,[data-fq-part="draft"]')) {
       const label = clean(author?.textContent).replace(/[：:]$/,'')
-      const raw = preview.textContent.trim()
+      let raw=preview.textContent.trim()
+      const prefix=raw.match(noticePrefix)?.[0]
+      if (prefix && (group || selectedKind(row)!=='dm')) {
+        mention=/[@＠]/.test(prefix)
+        raw=raw.slice(prefix.length).trimStart()
+        plain=raw
+      }
+      // Some builds render the red tag as a sibling of the summary.
+      if (slot && slot!==line.firstElementChild) {
+        for (const el of line.children) {
+          if (el===slot) break
+          const token=el.textContent.trim()
+          if (!token || token.match(noticePrefix)?.[0]!==token || el.matches('button,a,[role="button"]')) continue
+          mention=mention || /[@＠]/.test(token)
+          mark(el,'data-tqq-prefix','')
+        }
+      }
       // A structured sender is preferred. Older QQ renders “昵称： 消息”.
       // Without group evidence accept only the full-width QQ separator.
       const parts = raw.match(/^([^\s:：\[\]【】][^:：\n]{0,31}?)([：:])\s*(.+)$/s)
@@ -2379,8 +2412,10 @@
       if (!summary || !slot || slot.matches('a,button,[role="button"],.q-badge') || slot.querySelector('a,video,button,[role="button"],.unread-count,.q-badge,.summary-bubble,img:not(.sender-avatar,.summary-avatar,[data-fq-part="preview-avatar"])') ||
           (face && ![line,preview].includes(face.parentElement))) name=null
     }
+    mark(line,'data-tqq-mention',mention ? '' : null)
     mark(line,'data-tqq-speaker',name ? '' : null)
     if (slot) {
+      mark(slot,'data-tqq-plain-preview',!name && !slot.querySelector('button,a,[role="button"],.q-badge,.unread-count') ? plain : null)
       mark(slot,'data-tqq-author',name)
       mark(slot,'data-tqq-excerpt',name ? summary : null)
     }
@@ -2423,22 +2458,30 @@
     },true)
     new MutationObserver(records=>{
       const changed = new Set()
+      // A keyed reorder generates remove/add pairs without changing the
+      // preview. Any real row mutation in this batch still wins.
+      const inserted=row=>{
+        if (!view.rows.has(row)) changed.add(row)
+      }
       for (const event of records) {
         if (event.type==='attributes' && event.oldValue===event.target.getAttribute(event.attributeName)) continue
         if (event.type==='childList' && [...event.addedNodes,...event.removedNodes].every(n=>n.hasAttribute?.('data-tqq-speaker-face'))) continue
         const target = event.target.nodeType===1 ? event.target : event.target.parentElement
-        const row = target?.closest(SESSION)
+        if (!target?.isConnected || target.closest('.main-search')) continue
+        const row = target.closest(SESSION)
         if (row) changed.add(row)
-        else {
-          if (event.removedNodes.length) view.reindex=true
+        else if (event.type==='childList') {
+          for (const node of event.removedNodes) {
+            if (node.nodeType===1 && !list.contains(node)) { view.reindex=true; break }
+          }
           for (const node of event.addedNodes) {
-            if (node.nodeType!==1) continue
-            if (node.matches(SESSION)) changed.add(node)
-            else node.querySelectorAll(SESSION).forEach(el=>changed.add(el))
+            if (node.nodeType!==1 || !node.isConnected) continue
+            if (node.matches(SESSION)) inserted(node)
+            else if (node.childElementCount) node.querySelectorAll(SESSION).forEach(inserted)
           }
         }
       }
-      changed.forEach(sessionPreview)
+      for (const row of changed) if (list.contains(row)) sessionPreview(row)
       reindex()
     }).observe(list,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true,
       attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-peer-type','data-fq-group','data-fq-draft','data-fq-selected','aria-selected','data-fq-sender-key','data-sender-id','data-peer-uid','data-chat-id','data-group-id','data-fq-group-key','class',
@@ -2599,48 +2642,59 @@
       const {port,list,state}=s
       const h=port.clientHeight, max=port.scrollHeight-h, top=port.scrollTop
       if (h<100 || max<=2 || !state.rows.length || !port.contains(list)) return
+      const rect=port.getBoundingClientRect()
       if (max-top<=2) {
-        if (!s.anchor || !s.changed) return
-        const row=state.rows.find(item=>item.current && item.id===s.anchor)
-        if (!row || !list.contains(row.el)) return
-        const offset=row.el.getBoundingClientRect().top-port.getBoundingClientRect().top
-        const target=top+offset-s.offset
-        // Restore only a substantial jump to the end with the same anchor.
-        // A missing/recycled ID or a new conversation cannot be restored.
-        if (target>=0 && max-target>Math.min(80,h/4)) {
-          s.changed=false
-          port.scrollTop=target
+        // A refill can snap back more than once, even after the last DOM
+        // splice. Only a surviving message in this room is a safe anchor.
+        for (const {id,offset} of s.anchors) {
+          const row=state.rows.find(item=>item.current && item.id===id)
+          if (!row || !list.contains(row.el)) continue
+          const y=row.el.getBoundingClientRect().top-rect.top
+          const target=top+y-offset
+          if (target>=0 && max-target>Math.min(80,h/4)) port.scrollTop=target
+          break
         }
         return
       }
       if (top<0) return
-      const rect=port.getBoundingClientRect()
-      const y=rect.top+h/2
-      const el=document.elementFromPoint?.(rect.left+Math.min(94,rect.width/3),y)?.closest(ROW)
-      const item=el && state.cache.get(el)
-      if (!item?.id || !item.current || !list.contains(el)) return
-      s.anchor=item.id
-      s.offset=el.getBoundingClientRect().top-rect.top
-      s.changed=false
+      // Sample two different lines. The center can land in a gap or on
+      // the opposite side of an outgoing bubble. Never scan all row rects.
+      const anchors=[]
+      const inset=Math.min(94,rect.width/3)
+      for (const fraction of [.5,.3,.7]) {
+        const y=rect.top+h*fraction
+        for (const x of [inset,rect.width-inset]) {
+          const el=document.elementFromPoint?.(rect.left+x,y)?.closest(ROW)
+          const item=el && state.cache.get(el)
+          if (!item?.id || !item.current || !list.contains(el)) continue
+          if (item.id!==anchors[0]?.id) anchors.push({id:item.id,offset:el.getBoundingClientRect().top-rect.top})
+          break
+        }
+        if (anchors.length===2) break
+      }
+      if (anchors.length) s.anchors=anchors
     })
   }
   function cancelHistory() { reading=null }
   document.addEventListener('pointerdown',cancelHistory,true)
   document.addEventListener('keydown',cancelHistory,true)
   document.addEventListener('wheel',event=>{
-    if (event.deltaY>=0 || event.ctrlKey || event.metaKey) return cancelHistory()
+    if (event.deltaY===0) return
+    if (event.deltaY>0 || event.ctrlKey || event.metaKey) return cancelHistory()
     const area=event.target.closest?.(AREA)
     if (!area) return cancelHistory()
     const list=event.target.closest(LIST) || currentList(area)
     const state=lists.get(list)
     if (!state?.rows) return cancelHistory()
     if (!readingHistory(list)) {
-      reading={list,state,room:state.room,account:state.account,port:viewportOf(list,area)}
+      reading={list,state,room:state.room,account:state.account,port:viewportOf(list,area),anchors:[]}
     }
-    reading.until=performance.now()+1600
+    reading.until=performance.now()+12000
     sampleHistory(reading)
   },{capture:true,passive:true})
   document.addEventListener('scroll',event=>{
+    const area=event.target.closest?.('.chat-msg-area')
+    if (area) checkDistance(area,event.target)
     if (reading && event.target===reading.port && readingHistory(reading.list)) sampleHistory(reading)
   },{capture:true,passive:true})
 
@@ -2772,7 +2826,7 @@
   }
 
   // Keep the native unread action, including its accessible text and target.
-  // Observe only QQ's small jump controls, never the transcript or its scroll.
+  // Only the active scroll port can enable the return-to-bottom control.
   const tipHost='.chat-msg-area__tip--top,.chat-msg-area__tip--bottom'
   const tipButton='.chat-msg-area__tip--top-btn,.chat-msg-area__tip--bottom-btn'
   const jumpSelector=tipHost+','+tipButton
@@ -2795,24 +2849,96 @@
     for (const key of ['data-tqq-jump','data-tqq-unread','data-tqq-jump-ready']) mark(button,key,null)
     for (const prop of ['--tqq-jump-x','--tqq-jump-y']) button.style.removeProperty(prop)
   }
+  // Track only the actual history viewport. Scrolling within one side of
+  // the threshold doesn't remeasure the toolbar or write any jump styles.
+  const jumpHistory=new Map()
+  function clearHistoryJump(area) {
+    const old=jumpHistory.get(area)
+    if (!old) return
+    jumpHistory.delete(area)
+    old.resize?.disconnect()
+    old.fallback?.remove()
+    placeJumps()
+  }
+  function checkDistance(area,port) {
+    let state=jumpHistory.get(area)
+    if (!state || state.port!==port) {
+      const list=currentList(area)
+      if (!list || !port.contains(list) || viewportOf(list,area)!==port) return
+      clearHistoryJump(area)
+      state={port,list,area,far:false}
+      jumpHistory.set(area,state)
+      if (typeof ResizeObserver==='function') {
+        state.resize=new ResizeObserver(()=>checkDistance(area,port))
+        state.resize.observe(port)
+      }
+    }
+    if (state.frame) return
+    state.frame=true
+    requestAnimationFrame(()=>{
+      state.frame=false
+      if (jumpHistory.get(area)!==state) return
+      if (!area.isConnected || !port.contains(state.list)) return clearHistoryJump(area)
+      const h=port.clientHeight
+      const far=h>0 && port.scrollHeight-h-Math.max(0,port.scrollTop)>=h/2
+      if (state.far===far) return
+      state.far=far
+      placeJumps()
+    })
+  }
+  function bottomControl(state) {
+    if (!state.fallback) {
+      const el=document.createElement('button')
+      el.type='button'
+      el.setAttribute('aria-label','回到最新消息')
+      el.setAttribute('data-tqq-jump','down')
+      el.setAttribute('data-tqq-bottom','')
+      el.addEventListener('click',()=>{
+        if (jumpHistory.get(state.area)!==state || !state.list.isConnected) return
+        cancelHistory()
+        state.port.scrollTop=state.port.scrollHeight
+        checkDistance(state.area,state.port)
+      })
+      state.fallback=el
+    }
+    if (!state.fallback.isConnected) state.area.append(state.fallback)
+    return state.fallback
+  }
   function placeJumps() {
-    if (jumpFrame || !jumpOwners.size) return
+    if (jumpFrame || (!jumpOwners.size && !jumpHistory.size)) return
     jumpFrame=true
     requestAnimationFrame(()=>{
       jumpFrame=false
       const groups=new Map(), writes=[]
+      for (const [area,state] of jumpHistory) {
+        if (!area.isConnected || !state.list.isConnected) { clearHistoryJump(area);continue }
+        groups.set(area,[])
+      }
       for (const [host,slot] of jumpOwners) {
         if (!host.isConnected) { slot.dispose();continue }
         for (const button of slot.buttons) {
-          if (!button.isConnected || button.closest('[hidden],[aria-hidden="true"]')) continue
+          if (!button.isConnected || button.closest('[hidden],[aria-hidden="true"]')) {
+            mark(button,'data-tqq-jump-ready',null)
+            continue
+          }
           const rect=button.getBoundingClientRect()
           if (!rect.width || !rect.height) continue
-          const area=slot.area
-          if (!groups.has(area)) groups.set(area,[])
-          groups.get(area).push({button,rect})
+          if (!groups.has(slot.area)) groups.set(slot.area,[])
+          groups.get(slot.area).push({button,rect})
         }
       }
       for (const [area,items] of groups) {
+        const state=jumpHistory.get(area)
+        const up=items.find(item=>item.button.dataset.tqqJump==='up')
+        const down=items.find(item=>item.button.dataset.tqqJump==='down')
+        let chosen=up || (state?.far && down)
+        if (!chosen && state?.far) {
+          const button=bottomControl(state)
+          chosen={button,rect:button.getBoundingClientRect()}
+        } else state?.fallback?.remove()
+        for (const item of items) if (item!==chosen) mark(item.button,'data-tqq-jump-ready',null)
+        if (!chosen) continue
+        const {button,rect}=chosen
         const box=area.getBoundingClientRect()
         const column=area.closest('[data-tqq-conversation],.aio,.message-panel')
         const input=column?.querySelector('.chat-input-area')
@@ -2821,16 +2947,9 @@
         const right=field?.width ? Math.min(field.right,box.right) : box.right-12
         const center=tool?.width ? tool.left+tool.width/2 : right-23
         const x=Math.min(box.right-25,Math.max(box.left+25,center))
-        let bottom=Math.min(box.bottom,field?.height ? field.top : box.bottom)-10
-        // The downward action is closest to the composer when both exist.
-        items.sort((a,b)=>Number(a.button.dataset.tqqJump==='up')-Number(b.button.dataset.tqqJump==='up'))
-        for (const {button,rect} of items) {
-          const offset=key=>parseFloat(button.style.getPropertyValue('--tqq-jump-'+key)) || 0
-          // Account for transformed QQ wrappers that establish a containing block.
-          writes.push([button,Math.round(offset('x')+x-rect.left-rect.width/2),
-            Math.round(offset('y')+bottom-rect.bottom)])
-          bottom-=rect.height+22
-        }
+        const bottom=Math.min(box.bottom,field?.height ? field.top : box.bottom)-10
+        const offset=key=>parseFloat(button.style.getPropertyValue('--tqq-jump-'+key)) || 0
+        writes.push([button,Math.round(offset('x')+x-rect.left-rect.width/2),Math.round(offset('y')+bottom-rect.bottom)])
       }
       for (const [button,x,y] of writes) {
         for (const [key,value] of [['x',x],['y',y]]) {
@@ -2841,6 +2960,7 @@
       }
     })
   }
+
   function watchJump(node) {
     const host=node.closest(tipHost) || node
     const area=host.closest('.chat-msg-area')
@@ -2855,11 +2975,17 @@
       let layout=records?.some(r=>r.type==='attributes')
       for (const button of candidates) {
         if (button===host && !host.matches(tipButton) && host.querySelector('button,[role="button"],a')) continue
-        const count=badgeNumber(button)
-        if (!count) continue
         const up=button.matches('.chat-msg-area__tip--top-btn') || (!button.matches(tipButton) && host.matches('.chat-msg-area__tip--top'))
-        mark(button,'data-tqq-jump',up ? 'up' : 'down')
-        mark(button,'data-tqq-unread',count)
+        const count=badgeNumber(button)
+        // A plain QQ down button can have only an icon, with no number.
+        const text=clean(button.textContent).replace(/^[↓⌄\s]+/,'')
+        const plain=!up && (!text || /^(?:回到(?:底部|最新消息)|一键到底|返回(?:底部|最新消息)|跳到最新消息)$/.test(text)) &&
+          (button.matches(tipButton+',button,[role="button"],.q-notification') || button.querySelector('.downward,.icon'))
+        if (!count && !plain) continue
+        const dir=up ? 'up' : 'down'
+        if (button.dataset.tqqJump!==dir) layout=true
+        mark(button,'data-tqq-jump',dir)
+        mark(button,'data-tqq-unread',count || null)
         next.add(button)
         if (!slot.buttons.has(button)) {
           resize?.observe(button)
@@ -2872,7 +2998,11 @@
         clearJump(button)
       }
       slot.buttons=next
-      if (layout) placeJumps()
+      if (layout) {
+        const list=currentList(area)
+        if (list && !jumpHistory.has(area)) checkDistance(area,viewportOf(list,area))
+        placeJumps()
+      }
     }
     const observer=new MutationObserver(read)
     slot.dispose=()=>{
@@ -2961,7 +3091,7 @@
           if (Math.abs(end-oldEnd-delta)<=2) port.scrollTop=Math.max(0,Math.min(end,previousTop+delta))
         }
         bound.reserve=reserve
-        if (jumpOwners.size) placeJumps()
+        if (jumpOwners.size || jumpHistory.size) placeJumps()
       }
       const observer=new ResizeObserver(arrange)
       bound={column,foot,list,port,observer}
@@ -3084,6 +3214,16 @@
   // Resize the window chrome only when the native column changes width.
   // Keep QQ's buttons, drag targets and resizable contact list in their DOM.
   let desktop
+  // Focus QQ's own search input. QQ still owns typing, results and Escape.
+  document.addEventListener('keydown',event=>{
+    if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.isComposing ||
+        event.defaultPrevented || event.key?.toLowerCase()!=='k' || !desktop ||
+        !document.documentElement.hasAttribute('data-tqq-desktop')) return
+    const field=desktop.aside.querySelector('.main-search__search-input input')
+    if (!field || field.disabled || !field.getClientRects().length) return
+    event.preventDefault()
+    field.focus()
+  })
   function syncDesktop() {
     const rail=document.querySelector('.global-container .container-sidebar.sidebar')
     const frame=rail?.closest('.global-container')
@@ -3256,6 +3396,9 @@
         continue
       }
       if (record.target.nodeType===1 && record.target.closest(LIST+', '+SESSIONS+', '+MEMBERS)) continue
+      if (jumpHistory.size && record.removedNodes.length) {
+        for (const [area,entry] of jumpHistory) if (!area.isConnected || !entry.list.isConnected) clearHistoryJump(area)
+      }
       if (jumpOwners.size && record.removedNodes.length) {
         for (const [host,slot] of jumpOwners) if (!host.isConnected) slot.dispose()
       }

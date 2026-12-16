@@ -84,7 +84,6 @@
   --tqq-in: #1e2c3b;
   --tqq-chat-ink: #fff;
   --tqq-chat-base: #101820;
-  --tqq-chat-images: none;
   --tqq-special-fg: #4aad51;
   --tqq-special-bg: #284641;
   --tqq-quote-green: #3fa91f;
@@ -294,7 +293,7 @@ html[data-tqq-native] body .global-container {
     min-width: 0;
     min-height: 0;
   }
-  body .two-col-layout__aside :is(.contact-top-bar .search-content,.search-box .q-input),
+  body .two-col-layout__aside :is(.contact-top-bar .search-content:not(.main-search > .search-content),.search-box .q-input),
   body .contact-layout .tab-header {
     border-radius: 999px !important;
     color: var(--tqq-ink);
@@ -959,7 +958,7 @@ html[data-tqq-native] body .global-container {
     --tqq-row-meta: rgb(255 255 255 / 92%);
     --text_primary: #fff;
   }
-  body .recent-contact :is(.search-content, .contact-top-bar .q-input) {
+  body .recent-contact :is(.search-content:not(.main-search > .search-content), .contact-top-bar .q-input) {
     border-radius: 18px !important;
     background: var(--tqq-field) !important;
     color: var(--tqq-meta) !important;
@@ -2951,7 +2950,7 @@ body .chat-msg-area .message-container:is([data-tqq-photo="single"],[data-tqq-ph
       &::after { margin: 0 !important; }
     }
     /* The timestamp paints a single backdrop behind both the time and checks. */
-    &[data-tqq-photo="single"] > .message-content__wrapper[data-tqq-clock]
+    &:not([data-tqq-emoji]) > .message-content__wrapper[data-tqq-clock]
       > [data-fq-part="send-status"]:is([data-tqq-delivery="sending"],[data-tqq-delivery="sent"]) {
       inset: auto 11px 12.5px auto !important;
       filter: none;
@@ -3062,8 +3061,7 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     color: white;
     text-shadow: 0 1px 3px rgb(0 0 0 / 95%), 0 0 2px rgb(0 0 0 / 80%);
   }
-  & [data-tqq-photo="sticker"] > [data-tqq-clock]:has(> [data-tqq-delivery])::after { right: 29px; }
-  & [data-tqq-photo="single"] > [data-tqq-clock] {
+  & [data-tqq-photo]:not([data-tqq-emoji]) > [data-tqq-clock] {
     &::after {
       inset: auto 6px 10px auto;
       padding: 1px 6px;
@@ -3076,7 +3074,7 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
       padding-inline-end: 25px;
     }
   }
-  & [data-tqq-photo="single"][data-tqq-estimated] > [data-tqq-clock]::after {
+  & [data-tqq-photo]:not([data-tqq-emoji])[data-tqq-estimated] > [data-tqq-clock]::after {
     opacity: 1 !important;
     color: rgb(255 255 255 / 84%);
   }
@@ -3214,19 +3212,19 @@ body [data-tqq-directory] {
       gap: 9px;
       align-items: center;
     }
-    & .contact-top-bar :is(.q-input,.search-content) {
+    & .contact-top-bar :is(.q-input,.search-content:not(.main-search > .search-content)) {
       min-width: 0;
       height: 30px;
       box-sizing: border-box;
     }
-    & .contact-top-bar :is(.q-input,.search-content,input[type="search"]) {
+    & .contact-top-bar :is(.q-input,.search-content:not(.main-search > .search-content),input[type="search"]) {
       background: var(--tqq-field) !important;
       color: var(--tqq-ink);
       border: none !important;
       border-radius: 18px !important;
       box-shadow: none !important;
     }
-    & .contact-top-bar :is(.q-input,.search-content) input { background: transparent !important; }
+    & .contact-top-bar :is(.q-input,.search-content:not(.main-search > .search-content)) input { background: transparent !important; }
     & .contact-top-bar :is(.add-btn,button.add,[aria-label="添加"]) {
       display: grid;
       place-items: center;
@@ -3497,14 +3495,6 @@ body :is(.recent-contact,[data-fq-region="session-list"]) {
         box-shadow: none !important;
       }
     }
-    /* Three baselines fit QQ's 64px virtual row. Never change its height. */
-    & .item__content:has([data-tqq-speaker]) {
-      box-sizing: border-box;
-      padding-block: 6px !important;
-      align-items: center;
-      & .item__title { height: 18px; margin-block: 0 !important; }
-      & :is(.entry,.item__info,.item__message):has([data-tqq-speaker]) { min-width: 0; gap: 1px !important; }
-    }
     & .item__summary[data-tqq-speaker] {
       --tqq-author-inset: 0px;
       position: relative;
@@ -3612,6 +3602,12 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     border-inline-width: 0 !important;
   }
   & .message-container[data-tqq-photo="sticker"] {
+    --tqq-bubble: transparent !important;
+    & > .message-content__wrapper::before { content: none !important; }
+    & .mix-message__container--lottie-face {
+      width: fit-content !important;
+      & .lottie { display: block; margin: 0 !important; }
+    }
     &, & > .message-content__wrapper, & .message-content__wrapper > .msg-content-container,
     & :is(.message-content,.mix-message__inner,.text-element,.text-normal,.face-element,.market-face-element,.market-face,[data-fq-part="sticker"]) {
       background-color: transparent !important;
@@ -3630,7 +3626,7 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
 }
 body [data-tqq-directory] {
   font-family: var(--tqq-type) !important;
-  & :is(.contact-item,.q-collapse-item__header,.sys-notify-item,.search-content input,[data-tqq-entry]) {
+  & :is(.contact-item,.q-collapse-item__header,.sys-notify-item,.search-content:not(.main-search > .search-content) input,[data-tqq-entry]) {
     font-family: var(--tqq-type) !important;
     letter-spacing: normal;
   }
@@ -3876,7 +3872,7 @@ html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .t
   background-color: transparent !important;
 }
 
-html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .two-col-layout__aside .contact-top-bar .search-content,
+html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .two-col-layout__aside .contact-top-bar .search-content:not(.main-search > .search-content),
 html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .contact-layout .tab-header {
   border-radius: 999px !important;
   background: var(--tqq-field) !important;
@@ -4205,7 +4201,6 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
         }
         & [data-tqq-nav-caption="所有聊天"] {
           --tqq-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 26'%3E%3Cpath d='M10.6 1.2C5.1 1.2.6 5.3.6 10.7c0 3.1 1.5 5.8 4.1 7.6L3 22.2l5.2-2.1c.8.2 1.6.3 2.4.3 5.6 0 10-4.1 10-9.7s-4.4-9.5-10-9.5zM20 4.9c1.6 1.7 2.3 3.8 2.3 6.2 0 5.6-4.7 10.2-10.3 10.7a10 10 0 0 0 7.9 1.3l5.3 2-1.6-4.1c2.6-1.9 3.8-4.6 3.8-7.3 0-4.2-3.1-7.9-7.4-8.8z'/%3E%3C/svg%3E");
-          @media (min-height: 605px) { margin-bottom: 28px !important; }
         }
         & :is(.func-menu__item,.sidebar__lower button) svg:not(.q-badge *) {
           width: 22px !important;
@@ -4232,21 +4227,7 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
         --tqq-paper: var(--tqq-list);
         --tqq-active: #3d6da1;
         & .recent-contact-item .item__content {
-          padding-inline: 9px !important;
-          column-gap: 10px !important;
           &::after { left: 69px !important; }
-          & > :is(.item__avatar,.avatar-span,.avatar-native,[data-fq-part="avatar"]) {
-            flex: 0 0 50px !important;
-            margin: 0 !important;
-            &, & :is(.avatar,.avatar-native), & img:not(.avatar-decoration,.avatar-pendant,.q-badge *) {
-              width: 50px !important;
-              height: 50px !important;
-              max-width: none !important;
-              max-height: none !important;
-              border-radius: 50%;
-              object-fit: cover;
-            }
-          }
           & .item__title .main-info { font: 500 14px/18px var(--tqq-type) !important; }
           & .item__title .secondary-info { font: 400 11.5px/16px var(--tqq-type) !important; }
           & .item__summary[data-tqq-speaker] {
@@ -4267,7 +4248,7 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
           border-inline: 1px solid var(--tqq-line);
           border-bottom: 1px solid var(--tqq-line);
         }
-        & :is(.main-search__search-input,.contact-top-bar .search-content) {
+        & :is(.main-search__search-input,.contact-top-bar .search-content:not(.main-search > .search-content)) {
           border-radius: 999px !important;
           background: var(--tqq-list) !important;
           box-shadow: inset 0 0 0 1px var(--tqq-line) !important;
@@ -4331,17 +4312,16 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
     & [data-tqq-window-controls] {
       position: fixed !important;
       inset: 0 auto auto 0 !important;
-      width: calc(var(--tqq-list-left) + var(--tqq-list-width)) !important;
+      width: calc(var(--tqq-list-left) + var(--tqq-list-width) - 49px) !important;
       height: 44px !important;
       background: transparent !important;
       pointer-events: none !important;
       -webkit-app-region: drag;
       z-index: 11;
       & .window-control-area {
-        position: absolute !important;
-        inset: 11px 4px auto auto !important;
-        pointer-events: auto !important;
-        -webkit-app-region: no-drag;
+        pointer-events: none !important;
+        & > :is(.mini-fishing-entry,.narrow-toggler) { display: none !important; }
+        & > :not(.mini-fishing-entry,.narrow-toggler) { pointer-events: auto; -webkit-app-region: no-drag; }
       }
     }
     & body .global-container .aio .chat-header.panel-header:has(> .panel-header__title):has(> .panel-header__action) {
@@ -4473,7 +4453,8 @@ body .chat-msg-area [data-tqq-jump] {
   cursor: pointer;
   -webkit-app-region: no-drag;
   pointer-events: auto;
-  &:not([data-tqq-jump-ready]) { opacity: 0 !important; pointer-events: none; }
+  &:not([data-tqq-jump-ready]) { visibility: hidden !important; pointer-events: none !important; }
+  &:not([data-tqq-unread])::after { display: none !important; }
   & > * { opacity: 0 !important; pointer-events: none; }
   &::before, &::after {
     position: absolute !important;
@@ -4718,7 +4699,7 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-side="contacts"] {
     background: transparent !important;
     box-shadow: none !important;
   }
-  & :is(.main-search__search-input,.search-content) {
+  & :is(.main-search__search-input,.search-content:not(.main-search > .search-content)) {
     display: flex;
     align-items: center;
     min-width: 0;
@@ -4890,6 +4871,529 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-directory-idle] {
     color: var(--tqq-meta);
   }
 }
+
+/* Allocate the same 50px content box before the avatar, sender or summary
+   is ready. Natural rows are 70px. Fixed virtual rows keep QQ's own height. */
+body .two-col-layout__aside .recent-contact .recent-contact-item {
+  & .item__content {
+    display: flex !important;
+    align-items: center !important;
+    box-sizing: border-box !important;
+    padding: 10px 9px !important;
+    column-gap: 10px !important;
+    transition: none !important;
+    & > :is(.item__avatar,.avatar-span,.avatar-native) {
+      flex: 0 0 50px !important;
+      width: 50px !important;
+      height: 50px !important;
+      margin: 0 !important;
+      & :is(.avatar,.avatar-native,img:not(.avatar-decoration,.avatar-pendant,.q-badge *)) {
+        width: 50px !important;
+        height: 50px !important;
+        object-fit: cover;
+        border-radius: 50%;
+        transition: none !important;
+      }
+    }
+    & > .item__info {
+      box-sizing: border-box;
+      flex: 1 1 0 !important;
+      min-width: 0 !important;
+      height: 50px !important;
+      gap: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      justify-content: flex-start !important;
+      transition: none !important;
+    }
+    & .item__title {
+      display: flex;
+      align-items: center;
+      height: 18px !important;
+      gap: 5px;
+      min-width: 0;
+      margin: 0 !important;
+      padding: 0 !important;
+      & .main-info { min-width: 0; flex: 1 1 auto; }
+      & .secondary-info { flex: none; margin-inline-start: auto; }
+    }
+    & .item__summary {
+      display: flex !important;
+      align-items: end;
+      height: 32px !important;
+      min-width: 0;
+      margin: 0 !important;
+      gap: 5px;
+      font: 400 13px/16px var(--tqq-type) !important;
+      & > :is(.summary-bubble,.q-badge,.q-badge-num,.unread-count) {
+        flex: none;
+        margin-inline-start: auto;
+      }
+      &:not([data-tqq-speaker]) > :is(.summary-main,.summary-text,.summary-content,.summary__text):not([data-tqq-plain-preview]) {
+        align-self: flex-start;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        min-width: 0 !important;
+        flex: 1 1 auto;
+        margin: 0 !important;
+        height: auto !important;
+        max-height: 32px !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis;
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+        font: 400 13px/16px var(--tqq-type) !important;
+      }
+    }
+  }
+}
+body .two-col-layout__aside .recent-contact :is(.recent-contact-list,.list-toggler) {
+  & :is(.skeleton,.q-skeleton,.skeleton-item,.recent-contact-item--loading,[class*="skeleton-"]) {
+    animation: none !important;
+    transition: none !important;
+    & :is(.skeleton-avatar,.skeleton__avatar,.skeleton-title,.skeleton-text,.skeleton__line,[class*="skeleton__item"]) {
+      background: color-mix(in srgb,var(--tqq-meta) 14%,transparent) !important;
+    }
+    & :is(.skeleton-avatar,.skeleton__avatar) { width: 50px !important; height: 50px !important; border-radius: 50%; }
+  }
+}
+
+/* The original QQ search field, result list and compose hit target stay
+   together. Expand the search column in normal flow, without a popup. */
+@media (min-width: 820px) and (min-height: 520px) {
+  html[data-tqq-native][data-tqq-desktop] {
+    & body .global-container [data-tqq-window-list] {
+      & :is(.contact-top-bar,.top-bar):has(> .main-search) {
+        box-sizing: border-box;
+        min-width: 0;
+        display: flex !important;
+        align-items: center;
+        height: 46px !important;
+        flex: none !important;
+        padding: 5px 9px 11px !important;
+        gap: 0 !important;
+      }
+      & .contact-adder-btn {
+        position: fixed !important;
+        inset: 13px auto auto calc(var(--tqq-list-left) + var(--tqq-list-width) - 46px) !important;
+        box-sizing: border-box;
+        z-index: 14 !important;
+        display: grid !important;
+        place-items: center;
+        width: 36px !important;
+        height: 36px !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 50% !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        color: var(--tqq-focus-blue) !important;
+        font-size: 0 !important;
+        -webkit-app-region: no-drag !important;
+        pointer-events: auto !important;
+        &:hover { background: color-mix(in srgb,currentColor 9%,transparent) !important; }
+        & > :is(.plus-panel-badge,.top-bar__adder,.q-badge) {
+          width: 100% !important;
+          height: 100% !important;
+          display: grid;
+          place-items: center;
+          background: transparent !important;
+        }
+        & :is(.q-icon,svg,.plus-panel-badge > .top-bar__adder) { opacity: 0 !important; }
+        & .plus-panel-badge > .top-bar__adder { width: 100% !important; height: 100% !important; }
+        &::before {
+          content: "" !important;
+          position: absolute;
+          inset: 7px;
+          pointer-events: none;
+          background: currentColor;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 4H4.4A2.4 2.4 0 0 0 2 6.4v11.2A2.4 2.4 0 0 0 4.4 20h11.2a2.4 2.4 0 0 0 2.4-2.4V9M8.2 13.8l1.1-2.4L18 2.7l1.3 1.3-8.7 8.7zM20 1l1 1'/%3E%3C/svg%3E") center/contain no-repeat;
+        }
+      }
+      & .main-search {
+        box-sizing: border-box;
+        display: flex;
+        width: 100% !important;
+        max-width: none !important;
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 0;
+        align-items: stretch;
+        flex-direction: column;
+        justify-content: center;
+        gap: 0 !important;
+      }
+      & .main-search__search-input {
+        position: relative;
+        box-sizing: border-box;
+        height: 30px !important;
+        width: 100% !important;
+        flex: 0 0 30px !important;
+        min-width: 0;
+        margin: 0 !important;
+        border: none !important;
+        background: var(--tqq-list) !important;
+        box-shadow: inset 0 0 0 1px var(--tqq-line) !important;
+        color: var(--tqq-meta) !important;
+        &:focus-within { box-shadow: inset 0 0 0 1px var(--tqq-focus-blue) !important; }
+        & :is(.q-input,.q-search__input,input) {
+          min-width: 0;
+          width: 100% !important;
+          color: var(--tqq-ink) !important;
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+          font: 400 13px/18px var(--tqq-type) !important;
+        }
+        & .q-input:has(.q-input-icon.suffix) input[type="search"]::-webkit-search-cancel-button {
+          display: none;
+        }
+        &:has(input:placeholder-shown):not(:focus-within) {
+          & > :is(.q-input,.q-search__input,.q-icon,svg,input) { opacity: 0; }
+          &::after {
+            content: "搜索 (⌘K)";
+            position: absolute;
+            inset: 0 auto auto 50%;
+            transform: translateX(-50%);
+            padding-inline-start: 23px;
+            pointer-events: none;
+            white-space: nowrap;
+            font: 400 13px/30px var(--tqq-type);
+            color: var(--tqq-meta);
+          }
+          &::before {
+            content: "";
+            position: absolute;
+            top: 8px;
+            left: calc(50% - 42px);
+            width: 14px;
+            height: 14px;
+            pointer-events: none;
+            background: currentColor;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.25'%3E%3Ccircle cx='6.5' cy='6.5' r='5.2'/%3E%3Cpath d='M10.2 10.2L15 15' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+          }
+        }
+      }
+    }
+  }
+
+  /* The live search node fills the remaining space. Keep QQ's list mounted
+     at its original size so it can return to the same scroll offset. */
+  html[data-tqq-native][data-tqq-desktop] body .global-container [data-tqq-window-list] :is(.recent-contact,.contact) {
+    &:has(.main-search > .search-content:not([hidden],[aria-hidden="true"],[style*="display: none"],[style*="display:none"])) {
+      overflow: hidden !important;
+      & > :is(.list-toggler,.recent-contact-list,.contact-layout__content-area) { visibility: hidden !important; }
+      & :is(.contact-top-bar,.top-bar):has(> .main-search), & > .main-search {
+        height: 100% !important;
+        flex: 0 0 100% !important;
+        padding: 0 !important;
+        align-items: stretch !important;
+        min-width: 0 !important;
+      }
+      & .main-search:has(> .search-content) {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        box-sizing: border-box;
+        padding: 0 !important;
+        height: 100% !important;
+        min-width: 0;
+        min-height: 0;
+        gap: 0;
+      }
+      & .main-search > .main-search__search-input {
+        width: calc(100% - 18px) !important;
+        flex: none !important;
+        margin: 5px 9px 11px !important;
+      }
+    }
+    & .main-search > .search-content {
+      position: static !important;
+      inset: auto !important;
+      transform: none !important;
+      flex: 1 1 auto !important;
+      box-sizing: border-box;
+      width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      min-height: 0 !important;
+      max-width: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: auto !important;
+      border: none !important;
+      border-top: 1px solid var(--tqq-line,var(--tqq-hair)) !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      background: var(--tqq-list,var(--tqq-paper)) !important;
+      color: var(--tqq-ink) !important;
+      transition: none !important;
+      animation: none !important;
+      & :is(.search-content-scroll,.search-result,.q-scroll-view,.search-result-list) {
+        margin: 0 !important;
+        max-height: none !important;
+        min-height: 0;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+      }
+      & > .search-content-scroll { height: 100% !important; width: 100% !important; overflow-y: auto !important; }
+      & :is(.search-result__title,.search-result-title,.search-group-title,.section-title) {
+        &:not(button,a,[role="button"],:has(button,a,[role="button"],.more,.more-btn)) { display: none !important; }
+      }
+      & :is(.search-result-item,.search-item,.list-item,[role="option"]) {
+        box-sizing: border-box;
+        border-radius: 10px !important;
+        padding-inline: 10px !important;
+        color: var(--tqq-ink) !important;
+        background: transparent !important;
+        font: 400 14px/18px var(--tqq-type);
+        & :is(.avatar,.avatar-native,.list-item__avatar) { border-radius: 50% !important; }
+        & :is(.summary,.sub-title,.secondary-info,.description,.desc) {
+          color: var(--tqq-meta) !important;
+          font: 400 13px/16px var(--tqq-type);
+        }
+        & :is(mark,.highlight,.keyword) { color: var(--tqq-focus-blue,var(--tqq-accent)) !important; background: none; }
+        &:is(:hover,.active,.selected,.is-selected,[aria-selected="true"]) {
+          background: color-mix(in srgb,var(--tqq-focus-blue,var(--tqq-accent)) 17%,transparent) !important;
+        }
+      }
+    }
+  }
+}
+
+/* QQ's leading feed markers belong beside the count, outside the text. */
+body .recent-contact .recent-contact-item .item__summary {
+  & [data-tqq-prefix] { display: none !important; }
+  & [data-tqq-plain-preview] {
+    min-width: 0;
+    font-size: 0 !important;
+    & > * { display: none !important; }
+    &::before {
+      content: attr(data-tqq-plain-preview);
+      display: block;
+      color: var(--tqq-row-meta,var(--tqq-meta));
+      font: 400 13px/16px var(--tqq-type);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  &[data-tqq-mention] {
+    display: flex !important;
+    align-items: flex-end;
+    min-width: 0;
+    column-gap: 7px !important;
+    & > :is(.summary-main,.summary-text,.summary-content,.summary__text,[data-tqq-plain-preview],[data-tqq-excerpt]) {
+      min-width: 0;
+      flex: 1 1 auto !important;
+    }
+    &::before {
+      content: "" !important;
+      flex: 0 0 20px;
+      display: block;
+      height: 20px;
+      width: 20px;
+      order: 1;
+      pointer-events: none;
+      color: var(--tqq-focus-blue,#2ea6ff);
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round'%3E%3Ccircle cx='10.7' cy='11' r='4'/%3E%3Cpath d='M14.7 7.2v5.2c0 4.3 5.6 3.4 5.6-1.5A9.2 9.2 0 1 0 14.9 19.3'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    & > :is(.summary-bubble,.q-badge,.q-badge-num,.unread-count,.no-disturb-icon) {
+      order: 2;
+      flex: none;
+      margin-inline-start: 0 !important;
+    }
+  }
+}
+body .recent-contact .recent-contact-item:is(.recent-contact-item--selected,[aria-selected="true"],[data-fq-selected="true"]) .item__summary[data-tqq-mention]::before {
+  color: #c9edff;
+}
+
+/* Match QQ's own numeric badges. An unread dot stays a dot. */
+body .recent-contact .recent-contact-item .item__summary {
+  & :is(.q-badge-num,.unread-count):not(:empty,.q-badge-dot) {
+    box-sizing: border-box;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    height: 20px !important;
+    width: auto !important;
+    min-width: 20px !important;
+    padding-inline: 6px !important;
+    font: 500 11.5px/20px var(--tqq-type) !important;
+    font-variant-numeric: tabular-nums;
+    border-radius: 10px !important;
+    color: white !important;
+    background: var(--tqq-focus-blue,var(--tqq-accent)) !important;
+    &:is(.q-badge__grey,.q-badge__gray,[data-fq-muted="true"] *) {
+      color: var(--tqq-paper) !important;
+      background: var(--tqq-meta) !important;
+    }
+  }
+  & > :is(.q-badge-num,.unread-count):not(:empty,.q-badge-dot) {
+    position: static !important;
+    transform: none !important;
+  }
+}
+
+/* The native add menu remains anchored to its original trigger. */
+html[data-tqq-native] body :is(.plus-panel,.contact-adder-panel,.contact-adder-menu,.add-contact-panel) {
+  --tqq-add-accent: var(--tqq-focus-blue,var(--tqq-accent));
+  padding: 5px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--tqq-line,var(--tqq-hair)) !important;
+  background: var(--tqq-list,var(--tqq-paper)) !important;
+  color: var(--tqq-ink);
+  box-shadow: 0 8px 24px rgb(5 16 27 / 16%) !important;
+  & :is(.plus-panel-item,.plus-panel__item,.menu-item,[role="menuitem"]) {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding-inline: 10px !important;
+    gap: 10px;
+    border-radius: 9px !important;
+    color: inherit !important;
+    background: transparent !important;
+    font: 400 14px/18px var(--tqq-type) !important;
+    & :is(.icon,.q-icon) { color: var(--tqq-add-accent) !important; }
+    &:is(:hover,:focus-visible,.active) { background: color-mix(in srgb,var(--tqq-add-accent) 16%,transparent) !important; }
+  }
+}
+
+/* A shared notification sheet for new friends and group requests. */
+html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
+  --tqq-sheet: var(--tqq-list,var(--tqq-paper));
+  --tqq-rule: color-mix(in srgb,var(--tqq-meta) 18%,transparent);
+  --bg_top: transparent;
+  --bg_list: transparent;
+  --bg_bottom: transparent;
+  background: var(--tqq-frame) !important;
+  & :is(.sys-notify,.sys-notify__scroll-host,.sys-notify__empty-state,.sys-notify__container,.sys-notify__content,.q-scroll-view,.viewport-list,.viewport-list__inner,.scroll-view__content,.notify-list,.recommend-list,.wrap,.sys-notify-list,.notification-list,.new-friend,.new-group):not([data-tqq-notice-header]) {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: transparent !important;
+    backdrop-filter: none !important;
+  }
+  & .sys-notify .panel-header:not([data-tqq-notice-header]) {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  & [data-tqq-notice-header] {
+    min-height: 44px !important;
+    padding: 6px 12px 6px 7px !important;
+    margin: 10px 12px 6px !important;
+    background: var(--tqq-toolbar,var(--tqq-sheet)) !important;
+    box-shadow: inset 0 0 0 1px var(--tqq-rule) !important;
+    border: none !important;
+    border-radius: 22px !important;
+    align-items: center;
+    font: 500 14px/20px var(--tqq-type) !important;
+    &::before {
+      background: #319bf5 var(--tqq-friend-icon) center / 20px 20px no-repeat !important;
+      border-radius: 11px;
+    }
+    &[data-tqq-notice-header="group"]::before {
+      background: #8971e8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.8'%3E %3Cpath d='M19 15a3 3 0 0 1-3 3H9l-5 3 .75-4A4 4 0 0 1 3 14V7a3 3 0 0 1 3-3h8M19 3v7m-3.5-3.5h7M7.5 10h4m-4 4h7'/%3E %3C/svg%3E") center / 20px 19px no-repeat !important;
+    }
+    & :is(.panel-header__title,.title,.panel-header__action,.background-mask) {
+      background: none !important;
+      box-shadow: none !important;
+      margin-block: 0 !important;
+      font: inherit !important;
+    }
+    & :is(.panel-header__action,.actions) { margin-left: auto; }
+    & :is(.icon-item,button,[role="button"]):hover { background-color:var(--tqq-hover) !important; }
+  }
+  & :is(.section-title,.block-title,.notify-title,.notify-list__title,.recommend-list__title) {
+    color: var(--tqq-ink) !important;
+    font: 500 14px/20px var(--tqq-type) !important;
+    text-shadow:none !important;
+    margin-block: 18px 9px;
+    & :is(.more,button,a,[role="button"]) {
+      color: var(--tqq-accent) !important;
+      font: 400 12px/18px var(--tqq-type);
+    }
+  }
+  & :is(.sys-notify-card,.recommend-card,.notification-list > .notification-item,.sys-notify-list > .list-item) {
+    border-radius: 15px !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: var(--tqq-sheet) !important;
+    backdrop-filter: none !important;
+    color: var(--tqq-ink) !important;
+  }
+  & .sys-notify-card:has(+ .sys-notify-card) { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+  & .sys-notify-card + .sys-notify-card {
+    border-top-left-radius: 0 !important;
+    border-top-right-radius: 0 !important;
+    box-shadow: inset 0 1px var(--tqq-rule) !important;
+  }
+  & :is(.sys-notify-item,.notify-item,.sys-notify-card) {
+    font: 400 13px/19px var(--tqq-type);
+    & :is(.detail,.info,.content) { min-width: 0; }
+    & :is(.nickname,.nick-name,.user-name,.name) { font-weight: 500; }
+    & :is(time,.time,.source,.description,.reason,.verify-info,.state) {
+      color: var(--tqq-meta);
+      font: 400 12px/18px var(--tqq-type);
+    }
+    & :is(time,.time) { font-size: 11.5px; white-space: nowrap; }
+    & :is(.agreed,.accepted,.approved,[data-status="accepted"]) {
+      background: color-mix(in srgb,var(--tqq-ok) 11%,transparent);
+      padding: 3px 9px;
+      border-radius: 13px;
+    }
+    & :is(.q-button,button) { border-radius: 14px !important; }
+  }
+}
+
+/* Mac QQ's current notification panel uses a regular list-item for both
+   applications and suggested contacts. Keep its actual controls intact. */
+html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
+  & :is(.contact-notify__header,.sys-notify__header) .background-mask {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  & :is(.contact-notify__header,.sys-notify__header) :is(.panel-header__title,.panel-header__action) {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    gap: 12px;
+  }
+  & :is(.panel-header__action,.sys-notify-card__action-wrapper) { flex-shrink: 0; }
+  & .sys-notify-card__action-wrapper :is(.q-button,button) {
+    border-radius: 14px !important;
+    padding-inline: 14px;
+    font: 500 12px/17px var(--tqq-type);
+  }
+  & .more-btn { color: var(--tqq-accent) !important; }
+  & .list-item {
+    background: transparent !important;
+    border-color: var(--tqq-rule) !important;
+    box-shadow: none !important;
+    color: var(--tqq-ink) !important;
+    & .list-item__avatar { border-radius: 50%; }
+    & .list-item__info { min-width: 0; }
+    & .card-desc__name { font-weight: 500; color: var(--tqq-link) !important; }
+    & :is(.secondary-info,.extra-source__content,.recommend-friend-card__reason) {
+      font-size: 12px !important;
+      color: var(--tqq-meta) !important;
+    }
+    & .card-desc + .secondary-info { margin-inline-start: 8px; font-variant-numeric: tabular-nums; }
+    & .sys-notify-card__action-wrapper { color: var(--tqq-meta); }
+  }
+  & .recommend-list:has(> .discover-list-item) {
+    background: var(--tqq-sheet) !important;
+    border-radius: 15px !important;
+  }
+  & .discover-list-item + .discover-list-item { box-shadow: inset 0 1px var(--tqq-rule) !important; }
+}
+
 
 /* The original offline drawing is shared by the two palettes. */
 body :is([data-tqq-conversation], [data-fq-region="main-layout"], [data-fq-region="message-area"], [data-fq-region="notification-list"], [data-fq-region="contact-list"], .message-panel, .chat-msg-area, .aio[data-tqq-chat-host], .contact-layout .sys-notify) {

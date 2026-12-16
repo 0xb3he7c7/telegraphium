@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.24",
+  "version": "0.4.25",
   "type": "theme",
-  "description": "全局导航单层图标、独立空间星标和统一的联系人页。可配合窗口按钮对齐插件。可见群本地缺图且有明确发言人 QQ 号时才向腾讯补图。",
+  "description": "侧栏内搜索、同日合并、阅读位置保护与 QQ 大表情。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

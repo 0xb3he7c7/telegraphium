@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.26",
+  "version": "0.4.27",
   "type": "theme",
-  "description": "侧栏内搜索、同日合并、阅读位置保护与 QQ 大表情。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
+  "description": "全窗壁纸、半透明导航、顶栏渐隐模糊、侧栏搜索和禁言提示。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

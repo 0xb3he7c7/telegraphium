@@ -858,6 +858,14 @@
     if (previous?.tail && previous.tail!==info.tail) mark(previous.tail,'data-tqq-reserve-clock',null)
   }
 
+  // Resolve the nested bubble selector once per changed row. Keep the CSS
+  // structural fallback for pre-script paint and unsupported message types.
+  function textBubble(box,wrapper,payload) {
+    return payload && payload.parentElement===wrapper && wrapper.classList.contains('message-content__wrapper') &&
+      payload.querySelector('.text-normal:not(:empty),.text-element:not(:empty),.reply-element,.pic-element ~ .pic-element') &&
+      !box.querySelector('.normal-file, .forward-msg, .ark-msg-content-container, .mix-message__container--market-face, .rich-ui-app-container, .file-element, [data-fq-part="card"]')
+  }
+
   function inspect(el, state, previous) {
     if (!el.classList.contains('ml-item') && el.dataset.fqRegion!=='message-item')
       return {el,break:el.hasAttribute('data-tqq-inline') || visibleDivider(el),
@@ -998,6 +1006,8 @@
       info.fresh = false
       retryClocks(list,state,info)
       if (info.box) {
+        const text=current && !info.pic && textBubble(info.box,info.wrapper,info.payload)
+        mark(info.box,'data-tqq-text',text ? '' : null)
         mark(info.box,'data-tqq-out',info.own ? '' : null)
         mark(info.box,'data-tqq-reply',info.reply || null)
         mark(info.box,'data-tqq-quote-color',info.tint || null)
@@ -1015,7 +1025,7 @@
   function changedRows(list, records) {
     const dirty = new Set()
     const state=lists.get(list)
-    let reorder = false
+    let reorder = false, moved
     for (const event of records) {
       const node = event.target.nodeType===1 ? event.target : event.target.parentElement
       if (!node) continue
@@ -1040,8 +1050,20 @@
         if (event.attributeName==='class' && !lists.get(list).cache.has(row)) reorder = true
       } else if (event.type==='childList' || event.attributeName==='class') {
         reorder = true
+        // Moving an existing row generates a removal and an insertion in
+        // the same batch. Keep its parsed contents, but still recompute its
+        // neighbours. Independent edits remain in dirty, including new IDs.
+        for (const removed of event.removedNodes) {
+          const old=state.cache.get(removed)
+          if (!old?.id || !removed.isConnected || !list.contains(removed) || !removed.contains(old.wrapper)) continue
+          const id=removed.getAttribute('data-msg-id') || removed.getAttribute('data-message-id') ||
+            removed.getAttribute('data-msgid') || removed.id
+          if (old.id!==id) continue
+          if (!moved) moved=new Set()
+          moved.add(removed)
+        }
         for (const added of event.addedNodes) {
-          if (added.nodeType!==1) continue
+          if (added.nodeType!==1 || moved?.has(added)) continue
           if (added.classList.contains('ml-item') || added.matches(ROW+', '+BREAK)) dirty.add(added)
           else added.querySelectorAll(ROW+', '+BREAK).forEach(el=>dirty.add(el))
         }
@@ -1097,7 +1119,7 @@
       })
       changes.observe(list, {
         childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true,
-        attributeFilter: ['style','class','hidden','aria-hidden','aria-label','src','srcset','id','data-msg-id','data-message-id','data-msgid',...CLOCK_ATTRS,'datetime',
+        attributeFilter: ['style','class','hidden','aria-hidden','aria-label','src','srcset','id','data-msg-id','data-message-id','data-msgid',...CLOCK_ATTRS,'datetime','data-fq-chat-type','data-chat-type',
           'title','data-send-state','data-send-status','data-message-send-state','data-fq-send-source','data-fq-role','data-fq-role-title','data-member-role','data-group-role','data-fq-sender-key','data-sender-id','data-sender-uid','data-sender-uin','data-uid','data-uin','data-fq-run','data-fq-direction','data-fq-send-state']
       })
       list.addEventListener('load',event => {
@@ -1855,6 +1877,7 @@
       const {column,foot,list,port,observer}=bound
       observer.disconnect()
       column.removeAttribute('data-tqq-floor')
+      column.removeAttribute('data-tqq-overlay')
       foot.removeAttribute('data-tqq-float')
       port.removeAttribute('data-tqq-scroll-end')
       list.removeAttribute('data-tqq-trailing')
@@ -1887,6 +1910,7 @@
         if (!shell.getBoundingClientRect().height || !column.getBoundingClientRect().width) return
         const wasAtEnd=port.clientHeight>0 && port.scrollHeight-port.clientHeight-port.scrollTop<=2 && port.scrollTop>=0
         if (staticFrame) mark(column,'data-tqq-floor','')
+        mark(column,'data-tqq-overlay','')
         mark(foot,'data-tqq-float',foot===shell?'bar':'frame')
         const frame=column.getBoundingClientRect()
         const section=area.getBoundingClientRect()
@@ -2025,6 +2049,45 @@
     paint()
   }
 
+  // Choose the stylesheet at shell changes, not at every recycled message.
+  // The old html:has([data-fq-region]) selectors invalidated the entire
+  // transcript when the bridge annotated even one incoming subtree.
+  const shellSelector='.two-col-layout__aside,.chat-msg-area,.contact-layout,.chat-input-area,.chat-header,.message-panel,[data-fq-region="main-layout"],[data-fq-region="message-area"],[data-fq-region="contact-list"]'
+  const nativeLayout=[
+    '.two-col-layout__aside','.chat-msg-area:not([data-fq-region="message-list"])',
+    '.chat-input-area .chat-func-bar','.chat-header .chat-header__title','.contact-layout',
+    ...['chat-header','input-area','group-panel','session-item','nav-bar'].map(key=>
+      `[data-fq-region="${key}"] [data-fq-region="${key}"]`)
+  ].join(',')
+  const changesShell=node=>node.nodeType===1 && !node.classList.contains('ml-list') &&
+    (node.matches(shellSelector) || (node.childElementCount && node.querySelector(shellSelector)))
+  let shells=new Set(),inputParents=new Set()
+  function syncLayout() {
+    const html=document.documentElement
+    const marked=html.hasAttribute('data-fq-theme-runtime') || document.querySelector('[data-fq-region]')
+    // Keep two distinct keys. In particular, no flat-layout ancestor can
+    // match while scrolling a native page, even before checking its value.
+    const native=marked && document.querySelector(nativeLayout)
+    mark(html,'data-tqq-native',native ? '' : null)
+    mark(html,'data-tqq-flat',marked && !native ? '' : null)
+    const hosts=new Set(),parents=new Set()
+    for (const area of document.getElementsByClassName('chat-msg-area')) {
+      for (const selector of ['.aio','.two-col-layout','.message-panel']) {
+        const host=area.closest(selector)
+        if (host) hosts.add(host)
+      }
+    }
+    for (const shell of document.getElementsByClassName('chat-input-area')) {
+      if (shell.parentElement) parents.add(shell.parentElement)
+    }
+    for (const host of shells) if (!hosts.has(host)) mark(host,'data-tqq-chat-host',null)
+    for (const host of hosts) if (!shells.has(host)) mark(host,'data-tqq-chat-host','')
+    for (const parent of inputParents) if (!parents.has(parent)) mark(parent,'data-tqq-input-parent',null)
+    for (const parent of parents) if (!inputParents.has(parent)) mark(parent,'data-tqq-input-parent','')
+    shells=hosts
+    inputParents=parents
+  }
+
   function findChatUI(node) {
     if(node.matches('.chat-input-area')) mountComposer(node)
     if (!node.classList.contains('ml-list')) node.querySelectorAll('.chat-input-area').forEach(mountComposer)
@@ -2051,14 +2114,20 @@
     // Header and footer measurements follow the initial row writes.
     findChatUI(node)
   }
+  syncLayout()
   findLists(document.documentElement)
   new MutationObserver(records => {
+    if (!window.document?.documentElement) return
+    let layoutChanged=false
+    const added=[]
     for (const record of records) {
       if (record.type === 'attributes') {
         if (record.target.closest(SESSIONS)) continue
         const list = record.target.closest(LIST)
-        if (list) schedule(list)
-        else record.target.querySelectorAll(LIST).forEach(schedule)
+        // Row-level flags belong to the list's observer. Only a change to
+        // the conversation itself may invalidate the whole list.
+        if (list===record.target) schedule(list)
+        else if (!list) record.target.querySelectorAll(LIST).forEach(schedule)
         continue
       }
       if (record.target.nodeType===1 && record.target.closest(LIST+', '+SESSIONS+', '+MEMBERS)) continue
@@ -2066,11 +2135,18 @@
         const view=sessionViews.get(panelOf(record.target))
         if (view?.list) updateFace(view.list)
       }
-      for (const node of record.addedNodes) findLists(node)
+      for (const node of record.addedNodes) {
+        if (node.nodeType!==1 || !node.isConnected) continue
+        if (!layoutChanged && changesShell(node)) layoutChanged=true
+        added.push(node)
+      }
       for (const node of record.removedNodes) {
+        if (!layoutChanged && changesShell(node)) layoutChanged=true
         if (node.nodeType === 1 && (node.matches(MEMBERS) || node.querySelector(MEMBERS))) refreshPanel(panelOf(record.target))
       }
     }
+    if (layoutChanged) syncLayout()
+    for (const node of added) findLists(node)
   }).observe(document.documentElement, { childList: true, subtree: true, attributes:true,
     attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-account-id','data-fq-group-key','data-peer-uid','data-chat-id','data-group-id'] })
 })()

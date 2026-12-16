@@ -1,6 +1,6 @@
 # telegraphium
 
-ForgeQQ 原生主题，版本 **0.4.25**。保留 QQ 的聊天、好友和群聊操作，采用 Telegram 风格的连续消息与轻量界面。
+ForgeQQ 原生主题，版本 **0.4.26**。保留 QQ 的聊天、好友和群聊操作，采用 Telegram 风格的连续消息与轻量界面。
 
 - [主题源文件](theme/) 与 [forgeQQ 内置副本](https://github.com/0xb3he7c7/forgeQQ/tree/main/plugins-stock/telegraphium) 使用同一套清单、CSS 和本地视图脚本。
 - [本地聊天样例](preview/chat.html) 和 [本地联系人样例](preview/contacts.html) 使用虚拟数据。下载项目后用浏览器打开，两个样例直接引用主题文件。页面控件用于布局验收，不连接服务器。
@@ -23,6 +23,10 @@ ForgeQQ 原生主题，版本 **0.4.25**。保留 QQ 的聊天、好友和群聊
 ## 资源
 
 本地涂鸦底纹及图片沿用此前的离线设计原型，原始标注保留在原型内。界面类名参考 ForgeQQ 主题契约与 [MSpring Theme 列表样式](https://github.com/MUKAPP/mspring-theme/blob/v2.1.3/src/scss/_lists.scss#L171-L224)。实机可能随 QQ 的界面结构变化。
+
+## 0.4.26
+
+修正会话列表里未读数字底部被裁切的问题。数字和外层容器都为 20 像素高，保留未读小圆点、免打扰图标和原有会话行高。只更新主题样式，ForgeQQ 展示层沿用 0.4.25。
 
 ## 0.4.25
 

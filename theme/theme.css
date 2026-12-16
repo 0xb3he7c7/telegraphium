@@ -5217,15 +5217,33 @@ body .recent-contact .recent-contact-item:is(.recent-contact-item--selected,[ari
 
 /* Match QQ's own numeric badges. An unread dot stays a dot. */
 body .recent-contact .recent-contact-item .item__summary {
+  /* QQ also wraps counts in a 16px clipping slot. Grow just that slot
+     from the bottom of the summary, without resizing the virtual row. */
+  & > :has(:is(.q-badge-num,.unread-count):not(:empty,.q-badge-dot)):not(.summary-main,[data-tqq-excerpt]),
+  & :is(.summary-bubble,.q-badge):has(> :is(.q-badge-num,.unread-count):not(:empty,.q-badge-dot)) {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    align-self: flex-end;
+    min-height: 20px !important;
+    line-height: 20px !important;
+    overflow: visible !important;
+  }
   & :is(.q-badge-num,.unread-count):not(:empty,.q-badge-dot) {
     box-sizing: border-box;
+    position: static !important;
+    transform: none !important;
     display: inline-flex !important;
+    flex: none;
     align-items: center;
     justify-content: center;
     height: 20px !important;
+    max-height: none !important;
     width: auto !important;
     min-width: 20px !important;
-    padding-inline: 6px !important;
+    padding: 0 6px !important;
+    margin-block: 0 !important;
+    white-space: nowrap;
     font: 500 11.5px/20px var(--tqq-type) !important;
     font-variant-numeric: tabular-nums;
     border-radius: 10px !important;
@@ -5235,10 +5253,6 @@ body .recent-contact .recent-contact-item .item__summary {
       color: var(--tqq-paper) !important;
       background: var(--tqq-meta) !important;
     }
-  }
-  & > :is(.q-badge-num,.unread-count):not(:empty,.q-badge-dot) {
-    position: static !important;
-    transform: none !important;
   }
 }
 

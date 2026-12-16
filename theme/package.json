@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.23",
+  "version": "0.4.24",
   "type": "theme",
-  "description": "右下角未读数字和上下跳转、双人联系人图标、侧栏点击区对齐及单发表情时间排版。发言人头像优先本地，可见群聊缺图且有明确个人 QQ 号时才向腾讯补图。",
+  "description": "全局导航单层图标、独立空间星标和统一的联系人页。可配合窗口按钮对齐插件。可见群本地缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

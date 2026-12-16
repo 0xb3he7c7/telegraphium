@@ -2449,11 +2449,11 @@
 
   // Map fixed navigation labels only. Do not replace native controls, move
   // virtual rows or look at contact names, previews or request messages.
-  const DIR = '.contact-layout,.contact-list,.friend-list,.sys-notify,.contact .tab-header,[data-fq-region="contact-list"]'
+  const DIR = '.contact-layout,.contact-layout__left-area,.contact-list,.friend-list,.sys-notify,.contact .tab-header,[data-fq-region="contact-list"]'
   const directories = new WeakSet()
   const entries = new Map([['新朋友','friend'],['好友通知','friend'],['新群聊','group'],['群通知','group']])
   const excludes = '.contact-item,.q-collapse,.q-collapse-item,.sys-notify-card,.notification-item,.friend-item,.buddy-profile,.chat-msg-area,[contenteditable],input,textarea,[data-fq-part="name"]'
-  const buttons = 'button,[role="button"],[role="tab"],.q-button,.list-item,.tab-item,.q-tab,.q-segmented__item,.contact-notify-item'
+  const buttons = 'button,[role="button"],[role="tab"],.q-button,.list-item,.tab-item,.q-tab,.q-segmented__item,.contact-notify-item,.notify-option-wrapper,.radio-tab__item'
   function fixedLabels(zone, visit) {
     if (!zone) return
     const walker = document.createTreeWalker(zone, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
@@ -2496,8 +2496,8 @@
         const kind=entries.get(text)
         // QQ sometimes wraps the label and arrow in a second, narrow button.
         // Stretch that path only. Keep counters, native actions and icons.
-        const active = '.selected,.active,.is-active,[aria-current="true"],[aria-selected="true"]'
-        const outer = row.closest('.contact-notify-item')
+        const active = '.selected,.active,.is-active,[aria-current="true"],[aria-selected="true"],[aria-checked="true"]'
+        const outer = row.closest('.contact-notify-item,.notify-option-wrapper')
         if (outer && left.contains(outer)) row = outer
         mark(row,'data-tqq-entry',kind)
         nav.push([row,kind])
@@ -2505,7 +2505,7 @@
           mark(node, 'data-tqq-entry-part', node===label && !node.childElementCount ? 'label' : 'line')
         }
         if (row.matches(active) || row.querySelector(active)) selected=kind
-      } else if (label.closest('.tab-header,[role="tablist"],.q-tabs,.q-segmented')) {
+      } else if (label.closest('.tab-header,[role="tablist"],.q-tabs,.q-segmented,.radio-tab')) {
         segments.push(row)
       }
     })
@@ -2536,6 +2536,7 @@
       const empty = !isFeed && !right.querySelector('.buddy-profile,.group-profile,.contact-profile,[data-fq-region="profile"],button,input,[role="button"]') &&
         (!right.childElementCount || right.querySelector('.empty-state,.empty-page,.contact-empty,.contact-placeholder,.q-empty,[data-fq-part="empty"]') || !right.textContent.trim())
       mark(right, 'data-tqq-empty-directory', empty ? '' : null)
+      mark(right, 'data-tqq-directory-idle',empty && !right.textContent.trim() && !right.querySelector('[role="progressbar"],.loading,.q-loading') ? '' : null)
     }
     for (const [row,kind] of nav) mark(row,'data-tqq-active',selected===kind ? 'true' : null)
     return true
@@ -2556,7 +2557,7 @@
         if (!paintDirectory(root)) { observer.disconnect(); directories.delete(root) }
       })
     })
-    observer.observe(root, {childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-current','aria-selected','aria-pressed','hidden','class']})
+    observer.observe(root, {childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-current','aria-selected','aria-pressed','aria-checked','hidden','class']})
   }
 
 
@@ -3105,7 +3106,10 @@
     const buttons='.sidebar__nav .nav-item,.sidebar__nav .nav-item-activator'
     function labelButtons() {
       for (const el of rail.querySelectorAll(buttons)) {
-        if (el.parentElement.closest(buttons)) continue
+        if (el.parentElement.closest(buttons)) {
+          mark(el,'data-tqq-nav-caption',null)
+          continue
+        }
         const node=el.querySelector('[aria-label],[title]')
         const caption=[el.getAttribute('aria-label'),el.title,node?.getAttribute('aria-label'),node?.getAttribute('title')]
           .map(value=>labels.get(value?.replace(/\s*[(（]?\d+\+?[)）]?\s*$/,'').trim())).find(Boolean)

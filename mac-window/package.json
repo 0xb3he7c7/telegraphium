@@ -1,0 +1,9 @@
+{
+  "id": "telegraphium-mac-window",
+  "name": "telegraphium · 窗口按钮对齐",
+  "version": "0.1.0",
+  "description": "仅在 macOS 宽屏主窗口将原生红黄绿按钮与 telegraphium 侧栏居中，退出宽屏布局或进入全屏时恢复。",
+  "main": "main.cjs",
+  "renderer": ["renderer.js"],
+  "enabled": true
+}

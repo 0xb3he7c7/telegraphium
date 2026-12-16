@@ -1,6 +1,6 @@
 # telegraphium
 
-ForgeQQ 原生主题，版本 **0.4.23**。保留 QQ 的聊天、好友和群聊操作，采用 Telegram 风格的连续消息与轻量界面。
+ForgeQQ 原生主题，版本 **0.4.24**。保留 QQ 的聊天、好友和群聊操作，采用 Telegram 风格的连续消息与轻量界面。
 
 - [主题源文件](theme/) 与 [forgeQQ 内置副本](https://github.com/0xb3he7c7/forgeQQ/tree/main/plugins-stock/telegraphium) 使用同一套清单、CSS 和本地视图脚本。
 - [本地聊天样例](preview/chat.html) 和 [本地联系人样例](preview/contacts.html) 使用虚拟数据。下载项目后用浏览器打开，两个样例直接引用主题文件。页面控件用于布局验收，不连接服务器。
@@ -23,6 +23,18 @@ ForgeQQ 原生主题，版本 **0.4.23**。保留 QQ 的聊天、好友和群聊
 ## 资源
 
 本地涂鸦底纹及图片沿用此前的离线设计原型，原始标注保留在原型内。界面类名参考 ForgeQQ 主题契约与 [MSpring Theme 列表样式](https://github.com/MUKAPP/mspring-theme/blob/v2.1.3/src/scss/_lists.scss#L171-L224)。实机可能随 QQ 的界面结构变化。
+
+## 0.4.24
+
+- 主窗口的聊天、联系人、空间和更多入口共用一套图标。空间使用镂空 Z 星标。悬停与选中时保留原生点击目标和未读计数。收起账号卡片时只显示头像。
+- 联系人页统一搜索、通知和分组背景。新朋友和新群聊整行可点，好友和群聊使用下划线标注当前页。
+- 只装主题时，导航面板从窗口按钮下方开始。需要将原生按钮放进侧栏顶部时，用插件管理器另行安装[窗口按钮对齐插件](mac-window/)。原生按钮的间距由系统与宿主决定。
+
+### 可选的 macOS 窗口插件
+
+在 ForgeQQ 插件管理器中分别选择 `theme/` 和 `mac-window/`，都启用后重启一次 QQ。单独的主题、主题 ZIP 和内置主题均不包含这个插件。需要恢复默认按钮位置时，禁用该插件并重启。运行 `node tests/window.cjs` 可以离线检查窗口切换与还原逻辑。
+
+该插件在 ForgeQQ 的主进程插件接口中使用 [Electron 窗口按钮 API](https://www.electronjs.org/docs/latest/api/base-window#winsetwindowbuttonpositionposition-macos)。仅当 macOS 主窗加载了桌面布局时请求固定位置，切换紧凑布局或进入全屏时恢复。插件不读取消息，不联网。不支持该 API 时使用主题的默认布局。
 
 ## 0.4.23
 

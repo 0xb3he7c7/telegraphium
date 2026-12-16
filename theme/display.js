@@ -885,7 +885,9 @@
     const own = box.classList.contains('message-container--self') || box.classList.contains('message-container--align-right') ||
       payload?.classList.contains('container--self') || Boolean(!box.classList.contains('message-container--others') &&
       !payload?.classList.contains('container--others') && (box.dataset.fqDirection==='out' || el.dataset.fqDirection==='out'))
-    const info={el,box,wrapper,divider,own,payload,name,tips,sticker,pic:media ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
+    const forward=wrapper.firstElementChild?.classList.contains('forward-msg') ||
+      (payload && (payload.classList.contains('forward-msg') || payload.firstElementChild?.classList.contains('forward-msg')))
+    const info={el,box,wrapper,divider,own,payload,name,tips,forward,sticker,pic:media && !forward ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
     info.stamp=clock(info,previous,state,times)
     if (previous && previous.id===info.id && previous.payload===payload) {
       info.clockChecked=previous.clockChecked
@@ -984,6 +986,10 @@
     if (separator) paintClock(null,null,separator)
     if (hasCandidates) estimateClocks(rows)
     state.rows=rows
+    if (reorder && readingHistory(list)) {
+      reading.changed=true
+      sampleHistory(reading)
+    }
     mark(list, 'data-tqq-private', privateChat(list,rows) ? '' : null)
     if (needFaces && !list.hasAttribute('data-tqq-private')) updateFace(list)
     for (const info of rows) {
@@ -1006,7 +1012,8 @@
       info.fresh = false
       retryClocks(list,state,info)
       if (info.box) {
-        const text=current && !info.pic && textBubble(info.box,info.wrapper,info.payload)
+        mark(info.box,'data-tqq-forward',info.forward ? '' : null)
+        const text=current && !info.forward && !info.pic && textBubble(info.box,info.wrapper,info.payload)
         mark(info.box,'data-tqq-text',text ? '' : null)
         mark(info.box,'data-tqq-out',info.own ? '' : null)
         mark(info.box,'data-tqq-reply',info.reply || null)
@@ -1152,7 +1159,7 @@
   const clean = text => text?.replace(/[\u200b\u200e\u200f\ufeff]/g,'').trim() || ''
   function sessionName(row) {
     // The outer [name] often contains both the group name and its time.
-    const title=row.querySelector('.main-info,.rc-name') || row.querySelector('[data-fq-part="name"]')
+    const title=row.querySelector('.main-info,.rc-name,.item__info > .text-ellipsis') || row.querySelector('[data-fq-part="name"]')
     const text=title?.querySelector('.text-ellipsis,.nickname,.name')
     const candidate=text || title
     if (!candidate) return ''
@@ -1178,19 +1185,20 @@
     faces.set(meta.row,{source,thumb})
     mark(meta.line,'data-tqq-avatar-state',source==='tencent' ? 'tencent' : 'local')
     meta.line.append(thumb)
+    if (hoveredRow===meta.row && avatarHint) explainAvatar(meta.row)
   }
 
-  function thumbnail(source) {
+  function thumbnail(source,size=32) {
     // Snapshot only the tiny displayed avatar, never retain its original row.
     const original=source.image?.deref()
     const img=original && (original.getAttribute('src') || original.currentSrc)===source.src ? original : source.tile
     if (img && (img===source.tile || (img.complete && img.naturalWidth && img.naturalHeight))) {
       const w=img.naturalWidth || img.width,h=img.naturalHeight || img.height
       const canvas=document.createElement('canvas')
-      canvas.width=canvas.height=32
+      canvas.width=canvas.height=size
       const side=Math.min(w,h)
       try {
-        canvas.getContext('2d').drawImage(img,(w-side)/2,(h-side)/2,side,side,0,0,32,32)
+        canvas.getContext('2d').drawImage(img,(w-side)/2,(h-side)/2,side,side,0,0,size,size)
         source.tile=canvas
         return canvas
       } catch { return null }
@@ -1206,77 +1214,209 @@
     return tile
   }
 
-  // Never infer a QQ number from a nickname, generic UID, group ID or body.
-  // Inspect only explicitly labelled sender fields of this rendered summary.
-  function previewUin(row,line,summary,author) {
-    let number='',conflict=false
-    const type=String(row.dataset.fqChatType || row.dataset.chatType || row.dataset.fqConversationType || '').toLowerCase()
-    if (type && type!=='group' && type!=='2') return ''
-    let group=type==='group' || type==='2' || !!row.dataset.groupId || !!row.dataset.fqGroupKey ||
-      row.matches('.recent-contact-item--group,[data-fq-group="true"]')
-    function accept(value) {
+  // The list and the virtualized row may expose different parts of the
+  // same recent contact. Bind by an explicit group ID, never by row index.
+  const previewBatches=new WeakMap()
+  function recentFor(row) {
+    const d=row.dataset
+    const key=d.groupId ? 'g:'+d.groupId : d.peerUid ? 'p:'+d.peerUid : ''
+    if (!key) return null
+    const list=row.closest('.recent-contact-list,.recent-contact,[data-fq-region="session-list"]')
+    if (!list) return null
+    const p=list.$props || list.__vueParentComponent?.props || list.__vueParentComponent?.proxy?.$props || list.__vnode?.props
+    const items=p?.recentContactList || p?.recentContacts || p?.recentList
+    if (!Array.isArray(items) || !items.length) return null
+    const account=row.closest('[data-account-id]')?.dataset.accountId
+    if (account && p.accountId && String(p.accountId)!==account) return null
+    let batch=previewBatches.get(list)
+    if (!batch || batch.items!==items || batch.size!==items.length || batch.account!==account) {
+      batch={items,account,size:items.length,indices:new Map()}
+      previewBatches.set(list,batch)
+      queueMicrotask(()=>{if (previewBatches.get(list)===batch) previewBatches.delete(list)})
+      for (let i=0;i<items.length;i++) {
+        const entry=items[i]
+        if (!entry || !['group','2'].includes(String(entry.chatType).toLowerCase())) continue
+        if (account && entry.accountId && String(entry.accountId)!==account) continue
+        const group=entry.groupId || entry.peerUin
+        for (const tag of [group && 'g:'+group,entry.peerUid && 'p:'+entry.peerUid])
+          if (tag) batch.indices.set(tag,batch.indices.has(tag) ? null : i)
+      }
+    }
+    const index=batch.indices.get(key)
+    if (index==null) return null
+    const item=items[index]
+    if (d.groupId && String(item.groupId || item.peerUin)!==d.groupId) return null
+    if (d.peerUid && String(item.peerUid)!==d.peerUid) return null
+    return item
+  }
+
+  // Shared with the standalone theme. Only use this summary's explicit
+  // sender fields. A peer, the group icon or free text never identifies a user.
+  function summarySender(row,line,preview,author) {
+    const d=row.dataset
+    const type=String(d.fqChatType || d.chatType || d.fqConversationType || '').toLowerCase()
+    if (type && type!=='group' && type!=='2') return null
+    let group=!!(type || d.groupId || d.fqGroupKey || row.matches('.recent-contact-item--group,[data-fq-group="true"]'))
+    const out={uid:'',uin:'',id:''}
+    let conflict=false
+    function take(kind,value) {
       if (typeof value!=='string' && !Number.isSafeInteger(value)) return
       const token=String(value).trim()
-      if (!/^[1-9]\d{4,9}$/.test(token)) return
-      if (number && token!==number) conflict=true
-      number=token
+      if (!token || token==='0' || token==='unknown') return
+      if (kind==='uin' && !/^[1-9]\d{4,9}$/.test(token)) return
+      if (out[kind] && out[kind]!==token) conflict=true
+      else out[kind]=token
     }
-    function fromPreview(model) {
-      if (!model || typeof model!=='object') return
-      const type=String(model.chatType || model.lastMsg?.chatType || model.lastMessage?.chatType || '').toLowerCase()
-      if (type && type!=='group' && type!=='2') return
-      if (row.dataset.groupId && model.peerUin && String(model.peerUin)!==row.dataset.groupId) return
-      if (type==='group' || type==='2' || model.groupId) group=true
-      accept(model.lastSenderUin)
-      accept(model.lastMessage?.senderUin)
-      accept(model.lastMsg?.senderUin)
+    function sameRoom(obj) {
+      if (!obj || typeof obj!=='object') return false
+      const kind=String(obj.chatType || '').toLowerCase()
+      if (kind && kind!=='group' && kind!=='2') return false
+      if (d.groupId && (obj.groupId || obj.peerUin) && String(obj.groupId || obj.peerUin)!==d.groupId) return false
+      if (d.peerUid && obj.peerUid && String(obj.peerUid)!==d.peerUid) return false
+      if (kind || obj.groupId) group=true
+      return true
     }
-    for (const node of [row,row.querySelector('.item__content'),line,summary,author]) {
-      if (!node) continue
-      const d=node.dataset
-      accept(d.fqLastSenderUin)
-      accept(d.lastSenderUin)
-      accept(d.senderUin)
-      if (node===author) accept(d.uin)
-      // Some builds expose only presentation props, with no data-* copy.
-      // No component traversal, stores, message history or account lookup.
-      try {
-        fromPreview(node)
-        accept(node.senderUin)
-        const props=viewProps(node)
-        if (!props) continue
-        fromPreview(props)
-        for (const contact of [props.recentContact,props.contact,props.session,props.item]) {
-          fromPreview(contact)
+    function fields(obj) {
+      take('uid',obj.lastSenderUid)
+      take('uin',obj.lastSenderUin)
+      take('uid',obj.lastMsgSenderUid)
+      take('uin',obj.lastMsgSenderUin)
+      take('id',obj.lastSenderId)
+      take('message',obj.lastMsgId)
+      take('message',obj.lastMessageId)
+      take('uid',obj.senderUid)
+      take('uin',obj.senderUin)
+      take('id',obj.senderId)
+      const face=obj.lastSenderAvatar || obj.senderAvatar || obj.senderAvatarUrl
+      if (typeof face==='string' && /^(?:blob:|local:|appimg:|qqnt:|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(face))
+        out.local=face
+    }
+    function record(obj) {
+      if (!sameRoom(obj)) return
+      fields(obj)
+      for (const msg of [obj.lastMsg,obj.lastMessage,obj.lastMsgRecord,obj.msgRecord]) {
+        if (sameRoom(msg)) {
+          take('message',msg.msgId ?? msg.messageId)
+          fields(msg)
         }
-        if (node===summary || node===author) accept(props.senderUin)
-      } catch { /* this UI build has no accessible summary props */ }
+      }
     }
-    return group && !conflict ? number : ''
+    for (const node of [row,row.querySelector('.item__content'),line,preview,author]) {
+      if (!node) continue
+      const data=node.dataset
+      take('uid',data.fqLastSenderUid)
+      take('uin',data.fqLastSenderUin)
+      fields(data)
+      if (node===author) {
+        take('uid',data.uid)
+        take('uin',data.uin)
+        take('id',data.userId)
+      }
+      try {
+        record(node)
+        const props=node.$props || node.__vueParentComponent?.props || node.__vueParentComponent?.proxy?.$props || node.__vue__?.$props
+        const inputs=[props,node.__vnode?.props]
+        if (Array.isArray(node.__VUE__)) for (const item of node.__VUE__) inputs.push(item?.props)
+        for (const p of inputs) {
+          if (!sameRoom(p)) continue
+          record(p)
+          for (const item of [p.recentContact,p.recentContactItem,p.contact,p.session,p.item]) record(item)
+        }
+      } catch { /* A recycled view may have lost its props. */ }
+    }
+    if (!out.uid && !out.uin && !out.id && !out.local) {
+      try {
+        const recent=recentFor(row)
+        if (recent && sameRoom(recent)) {
+          take('message',recent.msgId)
+          record(recent)
+        }
+      } catch { /* Optional list binding lost during a virtual-list update. */ }
+    }
+    if (conflict) return null
+    out.group=group
+    return out
   }
+
+
+  function previewUin(row,line,summary,author) {
+    const sender=summarySender(row,line,summary,author)
+    return sender?.group ? sender.uin : ''
+  }
+
+  // Keep diagnostics on the whole session hit target. Some QQ builds
+  // disable pointer events on the summary itself or already set its title.
+  let avatarHint,hoveredRow
+  function hideAvatarHint() {
+    avatarHint?.remove()
+    avatarHint=null
+  }
+  function explainAvatar(row) {
+    if (!row?.isConnected) return hideAvatarHint()
+    const line=row.querySelector('.item__summary')
+    if (!line) return hideAvatarHint()
+    const state=line.dataset.tqqAvatarState
+    const hint=({
+      'no-sender-uin':'未找到本地头像，会话没有提供可用的发言人 QQ 号。',
+      waiting:'正在等待发言人头像。',
+      unavailable:'腾讯头像暂时无法加载，已保留昵称。',
+      native:'QQ 原生发言人头像。',
+      local:'已从本地匹配到发言人头像。',
+      tencent:'已从腾讯加载发言人头像。'
+    })[state] || '摘要中没有可确认的发言人。'
+    if (!avatarHint) {
+      avatarHint=document.createElement('div')
+      avatarHint.setAttribute('data-tqq-avatar-hint','')
+      avatarHint.setAttribute('role','status')
+      document.body.append(avatarHint)
+    }
+    avatarHint.textContent=hint
+    const rect=row.getBoundingClientRect()
+    avatarHint.style.left=Math.max(8,Math.min(innerWidth-288,rect.left+36))+'px'
+    avatarHint.style.top=Math.max(8,rect.bottom+72<innerHeight ? rect.bottom+4 : rect.top-60)+'px'
+  }
+  document.addEventListener('keydown',event=>{
+    if (event.key==='Alt' && !event.repeat) explainAvatar(hoveredRow)
+  })
+  document.addEventListener('keyup',event=>{if (event.key==='Alt') hideAvatarHint()})
+  window.addEventListener('blur',hideAvatarHint)
+  function attachAvatarHints(list) {
+    list.addEventListener('pointerover',event=>{
+      const row=event.target.closest?.(SESSION)
+      if (!row || row===hoveredRow && !event.altKey) return
+      hoveredRow=row
+      if (event.altKey) explainAvatar(row)
+    })
+    list.addEventListener('pointerout',event=>{
+      if (!hoveredRow || (event.relatedTarget?.nodeType && hoveredRow.contains(event.relatedTarget))) return
+      hoveredRow=null
+      hideAvatarHint()
+    })
+    list.addEventListener('scroll',hideAvatarHint,{capture:true,passive:true})
+  }
+
 
   // The only remote image path in this theme. Batches start after the
   // current chat and roster have had a frame to provide a local match.
   function missingAvatars(view,panel) {
     if (!allowTencentAvatars || typeof IntersectionObserver!=='function') return
     const visible=new Set(), queued=new Set(), cache=new Map(), running=new Map()
-    const hints={
-      'no-sender-uin':'会话没有提供可用的发言人 QQ 号，已保留昵称。',
-      waiting:'正在等待发言人头像。',
-      unavailable:'腾讯头像暂时无法加载，已保留昵称。'
+    let scheduled=false, lateTask
+    const late=new Set()
+    function retryAfterPaint(meta) {
+      if (meta.retried || typeof requestIdleCallback!=='function') return
+      meta.retried=true
+      late.add(meta.row)
+      if (lateTask!=null) return
+      lateTask=requestIdleCallback(()=>{
+        lateTask=null
+        for (const row of late) {
+          if (visible.has(row) && view.rows.has(row) && !faces.has(row)) queued.add(row)
+        }
+        late.clear()
+        scheduleWork()
+      },{timeout:800})
     }
-    // Show a local explanation only on an intentional Option-hover, never IDs.
-    view.sessions.addEventListener('pointerover',event=>{
-      if (!event.altKey) return
-      const line=event.target.closest?.('.item__summary[data-tqq-avatar-state]')
-      const hint=line && hints[line.dataset.tqqAvatarState]
-      if (!hint || line.hasAttribute('title')) return
-      line.title=hint
-      line.addEventListener('pointerleave',()=>{
-        if (line.title===hint) line.removeAttribute('title')
-      },{once:true})
-    })
-    let scheduled=false
     function applicable(meta) {
       return meta?.uin && visible.has(meta.row) && view.rows.get(meta.row)===meta &&
         sessionViews.get(panel)===view && view.sessions.contains(meta.row) &&
@@ -1287,7 +1427,11 @@
     }
     function place(meta,img) {
       if (!applicable(meta)) return
-      if (!img) { mark(meta.line,'data-tqq-avatar-state','unavailable');return }
+      if (!img) {
+        mark(meta.line,'data-tqq-avatar-state','unavailable')
+        if (hoveredRow===meta.row && avatarHint) explainAvatar(meta.row)
+        return
+      }
       const tile=thumbnail({image:new WeakRef(img),src:img.getAttribute('src')})
       if (tile) showFace(meta,'tencent',tile)
       else mark(meta.line,'data-tqq-avatar-state','unavailable')
@@ -1332,7 +1476,18 @@
         const meta=view.rows.get(row)
         // Row props can arrive after the DOM node was mounted.
         if (meta && !faces.has(row) && meta.name && !meta.native) {
-          meta.uin=previewUin(row,meta.line,meta.summary,meta.author)
+          const hint=summarySender(row,meta.line,meta.summary,meta.author)
+          if (hint?.local) {
+            const tile=thumbnail({src:hint.local})
+            if (tile) {showFace(meta,'summary',tile); queued.delete(row); continue}
+          }
+          meta.uin=hint?.group ? hint.uin : ''
+          const key=hint?.uid || hint?.uin || hint?.id || hint?.message
+          if (key && (key!==meta.authorKey || meta.retried)) {
+            const thumb=window.ForgeQQThemeAvatars?.getLastSenderAvatar(row)
+            if (thumb) {showFace(meta,'host',thumb); queued.delete(row); continue}
+          }
+          if (!meta.uin) retryAfterPaint(meta)
           mark(meta.line,'data-tqq-avatar-state',meta.uin?'waiting':'no-sender-uin')
         }
         if (!applicable(meta)) { queued.delete(row);continue }
@@ -1366,6 +1521,7 @@
       observer.unobserve(row)
       visible.delete(row)
       queued.delete(row)
+      late.delete(row)
       for (const job of running.values()) job.rows.delete(row)
     }
     return {
@@ -1384,6 +1540,7 @@
           job.img.removeAttribute('src')
         }
         observer.disconnect()
+        late.clear()
         running.clear();cache.clear();visible.clear();queued.clear()
       }
     }
@@ -1394,7 +1551,7 @@
     if (!meta?.line?.isConnected || meta.native || !meta.name) return
     const {row,group,authorKey,name}=meta
     const old=faces.get(row)
-    if (old?.source==='host') return
+    if (old?.source==='host' || old?.source==='summary') return
     const byGroup=view.cache.get(group)
     const match=(authorKey && byGroup?.get('k:'+authorKey)) || (meta.uin && byGroup?.get('k:'+meta.uin)) ||
       (!authorKey && !meta.uin && byGroup?.get('n:'+name))
@@ -1429,10 +1586,16 @@
       item.group=group
       add(item.current.sender,item.own)
     }
-    for (const member of state.members) {
-      if (member.group && member.group!==group) continue
-      member.group=group
-      add(member,false)
+    // A history splice does not change a settled roster. Merge the roster
+    // again only on a new group or a freshly parsed member list.
+    if (state.indexedMembers!==state.members || state.indexedBook!==known) {
+      for (const member of state.members) {
+        if (member.group && member.group!==group) continue
+        member.group=group
+        add(member,false)
+      }
+      state.indexedMembers=state.members
+      state.indexedBook=known
     }
     for (const [key,source] of seen) {
       const old=known.get(key)
@@ -1466,7 +1629,10 @@
   function updateFace(list) {
     const panel=panelOf(list),view=panel && sessionViews.get(panel)
     if (!view) return
-    view.list=list
+    if (view.list!==list) {
+      view.list=list
+      scheduleHeading(panel)
+    }
     if (view.pending) return
     view.pending=true
     requestAnimationFrame(()=>{
@@ -1489,15 +1655,86 @@
     })
   }
 
+  // Keep QQ's actual title button, menu and text. The extra icon is drawn
+  // from the selected conversation's group picture, never the speaker.
+  const headings=new WeakMap()
+  const groupCount=/\s*[(（]\s*([1-9]\d{0,6}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*[)）]\s*$/
+  const headerName='.chat-header__contact-name,.chat-header__title,[data-fq-part="chat-title"]'
+  function clearHeading(panel) {
+    const old=headings.get(panel)
+    if (!old) return
+    old.icon?.remove()
+    old.count?.removeAttribute('data-tqq-count-inline')
+    old.label.removeAttribute('data-tqq-group-name')
+    old.label.removeAttribute('data-tqq-members')
+    headings.delete(panel)
+  }
+  function syncHeading(panel,view) {
+    const chat=view?.list,meta=view?.active,area=chat?.closest(AREA)
+    const head=panel.querySelector('.chat-header')
+    const label=head?.querySelector('.chat-header__contact-name') || head?.querySelector(headerName)
+    if (!label || !area || !chat.isConnected || panel.getElementsByClassName('ml-list').length>1)
+      return clearHeading(panel)
+    const count=head.querySelector('.chat-header__group-member-count,.panel-header__member-count,[data-fq-part="member-count"]')
+    const text=clean(label.textContent)
+    const match=text.match(groupCount)
+    const name=match ? text.slice(0,match.index).trim() : text
+    const separated=clean(count?.textContent).match(/^[(（]?\s*([\d,]+)\s*[)）]?$/)
+    const amount=Number((separated?.[1] || match?.[1] || '').replaceAll(',',''))
+    const type=(chat.closest(TYPE) || meta?.row)?.dataset
+    const kind=String(type?.fqChatType || type?.chatType || type?.fqConversationType || '').toLowerCase()
+    const peer=chatKey(chat) || chatKey(area) || chatKey(area.closest('.message-panel,.aio'))
+    const exactID=peer && meta?.id && peer===meta.id
+    const agrees=meta?.row.isConnected && (peer && meta.id ? exactID : meta.title===name)
+    if (!name || !Number.isSafeInteger(amount) || amount<1 ||
+        (kind && kind!=='group' && kind!=='2') || (!kind && !count && (!agrees || chat.hasAttribute('data-tqq-private'))))
+      return clearHeading(panel)
+    const caption=amount.toLocaleString('en-US')+' 位成员'
+    let prev=headings.get(panel)
+    if (prev && (prev.label!==label || prev.count!==count)) { clearHeading(panel);prev=null }
+    mark(label,'data-tqq-group-name',name)
+    mark(label,'data-tqq-members',caption)
+    if (count && !label.contains(count)) mark(count,'data-tqq-count-inline','')
+    const src=agrees && meta.row.querySelector('.item__avatar,.item__content > .avatar-span,.item__content > .avatar-native,.item__content > .group-icon,.item__content > [data-fq-part="avatar"]')
+    const image=src && (src.matches('img,canvas') ? src : src.querySelector('img:not(.avatar-pendant,.avatar-decoration),canvas'))
+    const avatar=src && (src.querySelector('.avatar') || src)
+    const url=image?.getAttribute?.('src') || image?.currentSrc ||
+      (avatar && !image && (avatar.style.backgroundImage || getComputedStyle(avatar).backgroundImage))
+    if (prev && prev.src===src && prev.url===url && prev.image===image && prev.icon?.parentElement===label) return
+    prev?.icon?.remove()
+    let icon
+    if (image && image.tagName==='CANVAS' && image.width && image.height) {
+      icon=document.createElement('canvas')
+      icon.width=icon.height=64
+      try {icon.getContext('2d').drawImage(image,0,0,64,64)} catch {icon=null}
+    } else if (url && url!=='none') {
+      icon=thumbnail({src:url,image:image ? new WeakRef(image) : null,ready:!!image?.naturalWidth},64)
+    }
+    if (icon) {
+      icon.setAttribute('aria-hidden','true')
+      icon.setAttribute('data-tqq-group-icon','')
+      label.append(icon)
+    }
+    headings.set(panel,{label,count,src,image,url,icon})
+  }
+  function scheduleHeading(panel) {
+    const view=panel && sessionViews.get(panel)
+    if (!view || view.headingPending) return
+    view.headingPending=true
+    queueMicrotask(()=>{
+      view.headingPending=false
+      if (window.document && panel.isConnected && view===sessionViews.get(panel)) syncHeading(panel,view)
+    })
+  }
+
+
   function syncFace(row,line,name,native,author,summary) {
     const panel=panelOf(row)
     const view=panel && sessionViews.get(panel)
     if (!view) return
     const id=chatKey(row),title=sessionName(row),active=row.matches(selected)
-    const authorKey=line?.dataset.fqSenderKey || line?.dataset.senderUid || line?.dataset.senderUin || line?.dataset.senderId ||
-      author?.dataset.uid || author?.dataset.uin || row.dataset.fqLastSenderUid || row.dataset.fqLastSenderUin ||
-      row.dataset.lastSenderUid || row.dataset.lastSenderUin || row.dataset.lastSenderId ||
-      row.dataset.fqSenderKey || row.dataset.senderUid || row.dataset.senderUin || row.dataset.senderId
+    const hint=name && line && !native ? summarySender(row,line,summary,author) : null
+    const authorKey=line?.dataset.fqSenderKey || hint?.uid || hint?.uin || hint?.id || row.dataset.fqSenderKey
     const group=id ? 'id:'+id : title ? 'title:'+title : ''
     const old=view.rows.get(row)
     const account=panel.dataset.accountId || document.body.dataset.accountId
@@ -1508,31 +1745,42 @@
       view.account=account
     }
     const preview=summary?.dataset
-    const uin=view.remote && name && line && !native ? previewUin(row,line,summary,author) : ''
-    const marker=[uin,authorKey,line?.dataset.lastSenderUid,line?.dataset.lastSenderUin,line?.dataset.lastSenderId,
+    const uin=view.remote && hint?.group ? hint.uin : ''
+    const marker=[uin,authorKey,hint?.message,line?.dataset.lastSenderUid,line?.dataset.lastSenderUin,line?.dataset.lastSenderId,
       author?.dataset.senderUid,author?.dataset.senderUin,author?.dataset.senderId,
       preview?.senderUid,preview?.senderUin,preview?.senderId,row.dataset.fqPreviewRevision].join('|')
     if (old && (old.line!==line || !!native || old.name!==clean(name) || old.marker!==marker ||
-        old.group!==group || old.title!==title || faces.get(row)?.thumb.parentElement!==line)) clearFace(row)
-    const meta={row,line,name:clean(name),authorKey,group,id,title,native,active,marker,uin,summary,author}
+        old.group!==group || old.title!==title || old.local!==hint?.local || faces.get(row)?.thumb.parentElement!==line)) clearFace(row)
+    const meta={row,line,name:clean(name),authorKey,group,id,title,native,active,marker,uin,summary,author,local:hint?.local}
     view.rows.set(row,meta)
     if (!old || old.title!==title || old.active!==active) view.reindex=true
     if (active && (view.active?.row===row || view.reindex)) view.active=meta
+    if (active || old?.active) scheduleHeading(panel)
     if (line && name && !native && !faces.has(row)) {
-      const thumb=window.ForgeQQThemeAvatars?.getLastSenderAvatar(row)
-      if (thumb) showFace(meta,'host',thumb)
+      const local=meta.local && thumbnail({src:meta.local})
+      const thumb=local || window.ForgeQQThemeAvatars?.getLastSenderAvatar(row)
+      if (thumb) showFace(meta,local?'summary':'host',thumb)
       else if (id || view.titles.get(title)===1) paintPreview(view,meta)
     }
     if (line && !faces.has(row)) mark(line,'data-tqq-avatar-state',native?'native':!name?null:uin?'waiting':'no-sender-uin')
+    if (hoveredRow===row && avatarHint) explainAvatar(row)
     view.remote?.change(meta,old)
     if (active && view.list && (!old?.active || old.title!==title || old.name!==name || old.group!==group || old.marker!==marker))
       updateFace(view.list)
   }
 
+  const summarySlots=new WeakMap()
   function sessionPreview(row) {
     const line = row.querySelector('.item__summary')
     if (!line) { clearFace(row); syncFace(row,null,null,null,null); return }
-    const preview = line.querySelector('.summary-main,[data-fq-part="preview"]')
+    const preview = line.querySelector('.summary-main,.summary-text,.summary-content,.summary__text,[data-fq-part="preview"],:scope > .text-ellipsis')
+    const slot = preview && branch(line,preview)
+    const oldSlot=summarySlots.get(line)
+    if (oldSlot && oldSlot!==slot) {
+      mark(oldSlot,'data-tqq-author',null)
+      mark(oldSlot,'data-tqq-excerpt',null)
+    }
+    summarySlots.set(line,slot)
     const author = line.querySelector('.summary-sender,.sender-name,.group-nick,[data-fq-part="preview-sender"]')
     const face = line.querySelector('.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]')
     const type = (row.dataset.fqChatType || row.dataset.chatType || row.dataset.fqConversationType || '').toLowerCase()
@@ -1554,15 +1802,15 @@
         name=namePrefix
         summary=parts[3]
       }
-      if (!summary || preview.parentElement!==line || preview.querySelector('a,video,button,[role="button"],.unread-count,.q-badge,.summary-bubble,img:not(.sender-avatar,.summary-avatar,[data-fq-part="preview-avatar"])') ||
+      if (!summary || !slot || slot.matches('a,button,[role="button"],.q-badge') || slot.querySelector('a,video,button,[role="button"],.unread-count,.q-badge,.summary-bubble,img:not(.sender-avatar,.summary-avatar,[data-fq-part="preview-avatar"])') ||
           (face && ![line,preview].includes(face.parentElement))) name=null
     }
-    syncFace(row,line,name,face,author,preview)
     mark(line,'data-tqq-speaker',name ? '' : null)
-    if (preview) {
-      mark(preview,'data-tqq-author',name)
-      mark(preview,'data-tqq-excerpt',name ? summary : null)
+    if (slot) {
+      mark(slot,'data-tqq-author',name)
+      mark(slot,'data-tqq-excerpt',name ? summary : null)
     }
+    syncFace(row,line,name,face,author,preview)
   }
   function watchSessions(list) {
     const panel=panelOf(list) || list
@@ -1570,6 +1818,7 @@
     const view={sessions:list,rows:new Map(),cache:new Map(),titles:new Map(),list:panel.querySelector('.chat-msg-area .ml-list')}
     sessionViews.get(panel)?.remote?.reset()
     sessionViews.set(panel,view)
+    attachAvatarHints(list)
     view.remote=missingAvatars(view,panel)
     function reindex(){
       if (!view.reindex) return
@@ -1582,16 +1831,21 @@
         if (meta.active) { active=meta; count++ }
       }
       view.active=count===1 ? active : null
+      scheduleHeading(panel)
       for (const meta of view.rows.values()) {
         if (!meta.id && meta.title && view.titles.get(meta.title)>1) {
           view.cache.delete(meta.group)
-          if (!['host','tencent'].includes(faces.get(meta.row)?.source)) clearFace(meta.row)
+          if (!['host','tencent','summary'].includes(faces.get(meta.row)?.source)) clearFace(meta.row)
         } else if (!faces.has(meta.row)) paintPreview(view,meta)
       }
       if (view.active && view.list) updateFace(view.list)
     }
     list.querySelectorAll(SESSION).forEach(sessionPreview)
     reindex()
+    scheduleHeading(panel)
+    list.addEventListener('load',event=>{
+      if (view.active?.row.contains(event.target) && !event.target.closest('.item__summary')) scheduleHeading(panel)
+    },true)
     new MutationObserver(records=>{
       const changed = new Set()
       for (const event of records) {
@@ -1613,7 +1867,7 @@
       reindex()
     }).observe(list,{subtree:true,childList:true,characterData:true,attributes:true,attributeOldValue:true,
       attributeFilter:['data-fq-chat-type','data-chat-type','data-fq-conversation-type','data-fq-group','data-fq-draft','data-fq-selected','aria-selected','data-fq-sender-key','data-sender-id','data-peer-uid','data-chat-id','data-group-id','data-fq-group-key','class',
-        'data-sender-uid','data-sender-uin','data-last-sender-id','data-last-sender-uid','data-last-sender-uin','data-fq-last-sender-uid','data-fq-last-sender-uin','data-fq-preview-revision','data-uid','data-uin']})
+        'data-sender-uid','data-sender-uin','data-last-sender-id','data-last-sender-uid','data-last-sender-uin','data-fq-last-sender-uid','data-fq-last-sender-uin','data-fq-preview-revision','data-last-msg-id','data-last-message-id','data-uid','data-uin']})
   }
 
 
@@ -1749,6 +2003,71 @@
     }
     return virtual || area
   }
+  // A virtual list can briefly shrink to zero while older rows load.
+  // Remember a visible message during an upward gesture only. Never take
+  // ownership of the wheel or interfere with explicit navigation.
+  let reading
+  function readingHistory(list) {
+    const s=reading
+    if (!s) return false
+    if (!s.list.isConnected || performance.now()>s.until || s.state.room!==s.room ||
+        s.state.account!==s.account) { reading=null; return false }
+    return s.list===list
+  }
+  function sampleHistory(s) {
+    if (s.pending) return
+    s.pending=true
+    requestAnimationFrame(()=>{
+      s.pending=false
+      if (s!==reading || !readingHistory(s.list)) return
+      const {port,list,state}=s
+      const h=port.clientHeight, max=port.scrollHeight-h, top=port.scrollTop
+      if (h<100 || max<=2 || !state.rows.length || !port.contains(list)) return
+      if (max-top<=2) {
+        if (!s.anchor || !s.changed) return
+        const row=state.rows.find(item=>item.current && item.id===s.anchor)
+        if (!row || !list.contains(row.el)) return
+        const offset=row.el.getBoundingClientRect().top-port.getBoundingClientRect().top
+        const target=top+offset-s.offset
+        // Restore only a substantial jump to the end with the same anchor.
+        // A missing/recycled ID or a new conversation cannot be restored.
+        if (target>=0 && max-target>Math.min(80,h/4)) {
+          s.changed=false
+          port.scrollTop=target
+        }
+        return
+      }
+      if (top<0) return
+      const rect=port.getBoundingClientRect()
+      const y=rect.top+h/2
+      const el=document.elementFromPoint?.(rect.left+Math.min(94,rect.width/3),y)?.closest(ROW)
+      const item=el && state.cache.get(el)
+      if (!item?.id || !item.current || !list.contains(el)) return
+      s.anchor=item.id
+      s.offset=el.getBoundingClientRect().top-rect.top
+      s.changed=false
+    })
+  }
+  function cancelHistory() { reading=null }
+  document.addEventListener('pointerdown',cancelHistory,true)
+  document.addEventListener('keydown',cancelHistory,true)
+  document.addEventListener('wheel',event=>{
+    if (event.deltaY>=0 || event.ctrlKey || event.metaKey) return cancelHistory()
+    const area=event.target.closest?.(AREA)
+    if (!area) return cancelHistory()
+    const list=event.target.closest(LIST) || area.querySelector(LIST)
+    const state=lists.get(list)
+    if (!state?.rows) return cancelHistory()
+    if (!readingHistory(list)) {
+      reading={list,state,room:state.room,account:state.account,port:viewportOf(list,area)}
+    }
+    reading.until=performance.now()+1600
+    sampleHistory(reading)
+  },{capture:true,passive:true})
+  document.addEventListener('scroll',event=>{
+    if (reading && event.target===reading.port && readingHistory(reading.list)) sampleHistory(reading)
+  },{capture:true,passive:true})
+
   function mountHeader(area) {
     const list=area.querySelector('.ml-list')
     const root=area.closest('[data-fq-region="main-layout"],.two-col-layout') ||
@@ -1764,6 +2083,8 @@
     const cover=branch(host,head)
     if (!cover || cover.contains(area) || !(cover.compareDocumentPosition(area)&4)) return
     const port=viewportOf(list,area)
+    const titlePanel=panelOf(area)
+    scheduleHeading(titlePanel)
     const previous=mountedHeads.get(host)
     if (previous?.head===head && previous.port===port && previous.list===list && previous.area===area) {
       previous.arrange()
@@ -1819,9 +2140,12 @@
       set(list,'--tqq-leading-size',(positioned?gap:base)+reserved)
     }
     const observer=new ResizeObserver(arrange)
+    const titleObserver=new MutationObserver(()=>scheduleHeading(titlePanel))
+    titleObserver.observe(head,{subtree:true,characterData:true,childList:true})
     function dispose() {
       if (disposed) return
       disposed=true
+      titleObserver.disconnect()
       observer.disconnect()
       clear()
       mountedHeads.delete(host)
@@ -1908,7 +2232,10 @@
         if (bound?.observer!==observer) return
         if (!shell.isConnected || !list.isConnected || !column.contains(shell)) return clear()
         if (!shell.getBoundingClientRect().height || !column.getBoundingClientRect().width) return
-        const wasAtEnd=port.clientHeight>0 && port.scrollHeight-port.clientHeight-port.scrollTop<=2 && port.scrollTop>=0
+        const oldEnd=port.scrollHeight-port.clientHeight
+        const previousTop=port.scrollTop
+        const wasAtEnd=bound.reserve!=null && port.clientHeight>0 && oldEnd>2 &&
+          Math.abs(oldEnd-previousTop)<=2 && !readingHistory(list)
         if (staticFrame) mark(column,'data-tqq-floor','')
         mark(column,'data-tqq-overlay','')
         mark(foot,'data-tqq-float',foot===shell?'bar':'frame')
@@ -1929,9 +2256,12 @@
         mark(list,'data-tqq-trailing',positioned?'margin':'padding')
         set(port,'--tqq-scroll-end',reserve)
         set(list,'--tqq-trailing-size',(positioned?margin:padding)+reserve)
-        // Resize a pinned draft without moving a reader who is viewing history.
-        if (wasAtEnd && reserve!==bound.reserve && port.scrollHeight>port.clientHeight)
-          port.scrollTop=port.scrollHeight-port.clientHeight
+        // Follow a pinned draft only by its own height delta, never by the
+        // size of newly loaded history or a temporary empty viewport.
+        if (wasAtEnd && reserve!==bound.reserve) {
+          const delta=reserve-bound.reserve, end=port.scrollHeight-port.clientHeight
+          if (Math.abs(end-oldEnd-delta)<=2) port.scrollTop=Math.max(0,Math.min(end,previousTop+delta))
+        }
         bound.reserve=reserve
       }
       const observer=new ResizeObserver(arrange)
@@ -2128,10 +2458,13 @@
         // the conversation itself may invalidate the whole list.
         if (list===record.target) schedule(list)
         else if (!list) record.target.querySelectorAll(LIST).forEach(schedule)
+        if (!list || list===record.target) scheduleHeading(panelOf(record.target))
         continue
       }
       if (record.target.nodeType===1 && record.target.closest(LIST+', '+SESSIONS+', '+MEMBERS)) continue
       if (record.target.closest?.('.chat-header__contact-name,.chat-header__title')) {
+        if ([...record.addedNodes,...record.removedNodes].every(n=>n.hasAttribute?.('data-tqq-group-icon'))) continue
+        scheduleHeading(panelOf(record.target))
         const view=sessionViews.get(panelOf(record.target))
         if (view?.list) updateFace(view.list)
       }

@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.16",
+  "version": "0.4.17",
   "type": "theme",
-  "description": "减少上滑加载历史消息时的重复排版，保留连发分组和图片时间。可见群聊仅在本地缺图且有明确发言人 QQ 号时向腾讯补图。",
+  "description": "群聊双行顶栏、会话分隔线、合并转发卡片和历史阅读位置保护。优先使用本地发言人头像，缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

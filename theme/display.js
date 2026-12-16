@@ -420,7 +420,7 @@
           // relative difference from a verified ID in the same block.
           minute=lo+relative
         }
-        if (minute!=null) estimate='≈'+pad(Math.floor(minute/60))+':'+pad(minute%60)
+        if (minute!=null) estimate=pad(Math.floor(minute/60))+':'+pad(minute%60)
       }
       info.clockChanged=(info.estimate || null)!==estimate
       info.estimate=estimate
@@ -881,7 +881,6 @@
     info.stamp=clock(info,previous,state,times)
     if (previous && previous.id===info.id && previous.payload===payload) {
       info.clockChecked=previous.clockChecked
-      info.keepSpace=!!info.stamp && previous.keepSpace
     }
     info.minute=candidateMinute(info)
     if (quote || previous?.tail) inspectReply(info,previous,quote)
@@ -985,11 +984,8 @@
       if (info.fresh || info.run !== run) mark(el,'data-tqq-run',run)
       info.run = run
       if (info.fresh || info.clockChanged) {
-        // Keep the estimate's width when replacing it with a real timestamp.
-        // Clear the reservation if QQ recycles the wrapper for another row.
-        info.keepSpace=!!info.estimate || (!!info.stamp && info.keepSpace)
-        if (info.wrapper && (info.keepSpace || info.wrapper.hasAttribute('data-tqq-clock-space')))
-          mark(info.wrapper,'data-tqq-clock-space',info.keepSpace ? '' : null)
+        // The minute can stay identical when its source changes.
+        if (info.box) mark(info.box,'data-tqq-estimated',info.estimate ? '' : null)
         paintClock(info.wrapper,info.stamp,info.divider,info.estimate)
         if (info.tips) {
           const label=info.stamp?.label || info.estimate

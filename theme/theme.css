@@ -1737,9 +1737,6 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
         pointer-events: none;
       }
     }
-    &[data-tqq-reply="inline"] > .message-content__wrapper[data-tqq-clock-space] [data-tqq-reserve-clock]::after {
-      width: 49px;
-    }
     & > .message-content__wrapper:has(> .message-tips .reaction-item) {
       display: grid !important;
       grid-template-columns: minmax(0,1fr) auto auto;
@@ -2943,6 +2940,13 @@ body .chat-msg-area .message-container:is([data-tqq-photo="single"],[data-tqq-ph
       z-index: 1;
       &::after { margin: 0 !important; }
     }
+    /* The timestamp paints a single backdrop behind both the time and checks. */
+    &[data-tqq-photo="single"] > .message-content__wrapper[data-tqq-clock]
+      > [data-fq-part="send-status"]:is([data-tqq-delivery="sending"],[data-tqq-delivery="sent"]) {
+      inset: auto 11px 12.5px auto !important;
+      filter: none;
+      z-index: 2;
+    }
     &:has(> .message-content__wrapper > [data-tqq-delivery]:is([data-tqq-delivery="sent"],[data-tqq-delivery="sending"])) > .only-time:not(:empty) {
       margin: 0 29px 5px 0 !important;
       padding: 0 !important;
@@ -3018,10 +3022,8 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     visibility: visible !important;
     opacity: 1 !important;
   }
-  & [data-tqq-clock-space][data-tqq-clock]::after,
-  & [data-tqq-clock-space] ~ .message-tips[data-tqq-reaction-time]::after {
-    min-width: 39px;
-    text-align: end;
+  & [data-tqq-estimated] > :is([data-tqq-clock],[data-tqq-reaction-time])::after {
+    opacity: .84 !important;
   }
   & :not([data-tqq-photo]) > [data-tqq-clock]:has(> [data-tqq-delivery]) {
     &::after { margin-inline-end: 0; }
@@ -3040,7 +3042,24 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     color: white;
     text-shadow: 0 1px 3px rgb(0 0 0 / 95%), 0 0 2px rgb(0 0 0 / 80%);
   }
-  & [data-tqq-photo] > [data-tqq-clock]:has(> [data-tqq-delivery])::after { right: 29px; }
+  & [data-tqq-photo="sticker"] > [data-tqq-clock]:has(> [data-tqq-delivery])::after { right: 29px; }
+  & [data-tqq-photo="single"] > [data-tqq-clock] {
+    &::after {
+      inset: auto 6px 10px auto;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgb(12 22 32 / 76%);
+      -webkit-font-smoothing: antialiased;
+      text-shadow: none;
+    }
+    &:has(> :is([data-tqq-delivery="sending"],[data-tqq-delivery="sent"]))::after {
+      padding-inline-end: 25px;
+    }
+  }
+  & [data-tqq-photo="single"][data-tqq-estimated] > [data-tqq-clock]::after {
+    opacity: 1 !important;
+    color: rgb(255 255 255 / 84%);
+  }
 }
 
 

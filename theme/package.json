@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "type": "theme",
-  "description": "真实时间优先，估算时间带 ≈。显示时间时保留连发分组。可见群聊仅在本地缺图且有明确发言人 QQ 号时向腾讯补图。",
+  "description": "聊天时间统一显示时分，估算时间颜色稍淡。图片时间使用半透明胶囊底色。可见群聊仅在本地缺图且有明确发言人 QQ 号时向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.29",
+  "version": "0.4.37",
   "type": "theme",
-  "description": "优化快速滚动与会话加载，统一圆角背景、表情时间和小程序卡片布局。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
+  "description": "兼容原生私聊顶栏中的独立状态按钮，图标和可用的状态描述放在昵称下方。按自然日显示聊天日期。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

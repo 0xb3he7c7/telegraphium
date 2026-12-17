@@ -1,8 +1,12 @@
 'use strict';
 
-// An 82 pt rail starting at x=8 has its centre at x=49. The native
-// three-button group is about 51 by 14 pt. Electron takes its top left.
-const target = {x: 24, y: 19};
+// A rail at (8,8), 82 pt wide. Button centres within it are (18,18),
+// (41,18), (64,18). Electron takes the top left of the close button.
+const target = {x: 19, y: 19};
+let spacing;
+if (process.platform === 'darwin') {
+  try { spacing = require('./spacing.node'); } catch { /* native spacing */ }
+}
 const windows = new WeakMap();
 const centered = p => p?.x === target.x && p?.y === target.y;
 
@@ -12,10 +16,18 @@ function position(win, entry) {
     const on = entry.active && !win.isFullScreen() && !win.isSimpleFullScreen?.();
     if (on) {
       if (!centered(win.getWindowButtonPosition())) win.setWindowButtonPosition(target);
+      if (spacing && win.getMediaSourceId) {
+        const number = Number(win.getMediaSourceId().split(':')[1]);
+        if (number && spacing(number, true)) entry.number = number;
+      }
       return centered(win.getWindowButtonPosition());
     }
+    if (entry.number) spacing(entry.number, false);
+    entry.number = null;
     // Leave a later change from the host or a different theme alone.
-    if (centered(win.getWindowButtonPosition())) win.setWindowButtonPosition(entry.original);
+    if (centered(win.getWindowButtonPosition())) {
+      win.setWindowButtonPosition(entry.original);
+    }
   } catch { /* Some window styles cannot move native buttons. */ }
   return false;
 }

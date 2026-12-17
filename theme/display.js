@@ -139,9 +139,30 @@
     const alt = avatar?.getAttribute('aria-label')?.trim() || face?.getAttribute('aria-label')?.trim()
     const src = image?.getAttribute('src') || image?.currentSrc || face?.style.backgroundImage ||
       avatar?.style.backgroundImage || face?.querySelector('[style*="background-image"]')?.style.backgroundImage
-    return { key, nick, src, alt, image }
+    // A sender may be identified on the inner message instead of the row.
+    // Use it only for roster matching, never for grouping or avatar fetching.
+    const roleKey=header && !key && name ? rosterSenderKey(row,box) : null
+    return { key, roleKey, nick, src, alt, image }
   }
 
+  function rosterSenderKey(row,box) {
+    const message=row.getElementsByClassName('message')[0]
+    const uid=box.dataset.senderUid || box.dataset.senderUin || box.dataset.senderId ||
+      message?.dataset.senderUid || message?.dataset.senderUin || message?.dataset.senderId
+    if (uid) return uid
+    const id=row.dataset.msgId || row.dataset.messageId || row.dataset.msgid || row.id.replace(/^(?:ml-item-|msg-)(?=\d+$)/,'')
+    if (!id || !message) return null
+    try {
+      const p=viewProps(message) || message.__vueParentComponent?.props
+      const record=p?.msgRecord || p?.messageRecord
+      const room=row.closest('[data-fq-group-key],[data-peer-uid],[data-group-id],[data-chat-id]')?.dataset || {}
+      if (record && idOf(record)===id && matchesRoom(p,room) && matchesRoom(record,room)) {
+        const key=record.senderUid || record.senderUin
+        if (typeof key==='string' || Number.isSafeInteger(key)) return String(key)
+      }
+    } catch { /* The row was recycled. */ }
+    return null
+  }
   // Roles come from marked UI fields only. A nickname, message, quote,
   // honour or level named "管理员" is not evidence of a role.
   const PANEL = '.two-col-layout, .message-panel, [data-fq-region="main-layout"]'
@@ -154,7 +175,8 @@
   }
   function rosterRole(person,roles) {
     if (!roles.size) return null
-    const key=person.key && person.key!=='0' ? person.key : null
+    const raw=person.key || person.roleKey
+    const key=raw && raw!=='0' ? raw : null
     if (key && roles.has('k:'+key)) return roles.get('k:'+key)
     const alias=roles.get(visualKey(person))
     if (!alias || (key && alias.key && key!==alias.key)) return null
@@ -223,34 +245,73 @@
     if (data.dirty) refreshPanel(panelOf(roster))
   }
 
+  const roleField='[data-fq-role],[data-fq-role-title],[data-group-role],[data-member-role]'
+  const roleNode='.member-role,.group-member-role,.group-member-label__role,.group-member__role,.group-member-item__role,.group-member-label--owner,.group-member-label--admin,.group-member-role--owner,.group-member-role--admin,.member-role--owner,.member-role--admin'
+  const titleNode='.group-title,.user-title,.special-title,.group-special-title,[data-fq-part="group-title"]'
+  const levelPrefix=/^lv\s*\.?\s*\d+/i
   function labelFor(row,box,person,roles,name) {
-    const roleField='[data-fq-role],[data-fq-role-title],[data-group-role],[data-member-role]'
-    const badge=name?.querySelector('.group-member-label,.member-role,.group-member-role,[data-fq-part="group-role"]')
-    const text=badge?.textContent.trim()
-    const plain=text==='管理员' || text==='群主' || text==='群管理员'
-    const title=name?.querySelector('.group-title,.user-title,[data-fq-part="group-title"]')
+    // QQ can put the dedicated role after the level or in a sibling tag.
+    const last=name?.lastElementChild
+    const flat=last && !last.childElementCount && name.childElementCount===2 &&
+      !name.firstElementChild.childElementCount && name.firstElementChild.className==='text-ellipsis' &&
+      /^group-member-label(?: q-tag(?: q-tag--[a-z]+)?)?$/.test(last.className) &&
+      !last.hasAttribute('data-fq-role-title') && last.getAttribute('data-fq-part')!=='group-title'
+    const dedicated=flat ? null : name?.querySelector(roleNode)
+    const badge=flat ? last : name?.querySelector('.group-member-label,.group-level,[data-fq-part="group-role"]') || dedicated
+    const badgeText=badge?.textContent.trim() || ''
+    // Only the native member badge has these variants. Never use computed
+    // colours, the nickname, or unrelated tags to identify a sender.
+    const native=badge?.classList.contains('q-tag') && badge.classList.contains('group-member-label') ? badge :
+      badge?.childElementCount ? badge.querySelector('.q-tag') : null
+    const orange=native?.classList.contains('q-tag--orange')
+    const blue=native?.classList.contains('q-tag--blue')
+    const purple=native?.classList.contains('q-tag--purple')
+    const variant=Number(!!orange)+Number(!!blue)+Number(!!purple)===1
+    const plain=!purple && /^(?:群主|群?管理员)$/.test(badgeText)
+    const title=(!flat && name?.querySelector(titleNode)) || (plain ? null : badge)
+    const text=title===badge ? badgeText : title?.textContent.trim() || ''
     const declared=row.matches(roleField) || box.matches(roleField) || name?.matches(roleField) || name?.querySelector(roleField)
-    // An ordinary level label contains no role evidence. Skip walking its
-    // entire message subtree on the common unprivileged path.
-    const roleBadge=badge && (badge.hasAttribute('title') || badge.hasAttribute('aria-label') ||
-      badge.matches('.member-role,.group-member-role,[class*="--admin"],[class*="--owner"]') ||
-      badge.firstElementChild?.matches('.group-member-label__role,.group-member-role,.member-role'))
-    const direct=roleBadge || declared ? getGroupRole(row) : 'unknown'
-    const actual=direct==='unknown' && !declared ? rosterRole(person,roles) : direct
+    const direct=declared || dedicated || badge?.hasAttribute('title') || badge?.hasAttribute('aria-label') ? getGroupRole(row) : 'unknown'
+    const roleClaim=declared || dedicated && (dedicated.textContent.trim() || dedicated.title ||
+      dedicated.getAttribute('aria-label') || dedicated.matches('[class*="--admin"],[class*="--owner"]'))
+    const actual=direct==='unknown' && !roleClaim ? rosterRole(person,roles) : direct
     const role=actual==='admin' || actual==='owner' ? actual : 'neutral'
-    return {badge,plain,title,role}
+    // A combined level label is a paint hint only. Keep the shared role API
+    // independent of title text, and never override explicit role evidence.
+    const levelRole=/^lv\s*\.?\s*\d+\s*(群主|群?管理员)$/i
+    const separateBadge=badge && title && badge!==title && !title.contains(badge)
+    const fallback=!roleClaim && (!actual || actual==='unknown')
+    const staffHint=fallback && variant && (orange ? 'owner' : blue ? 'admin' : null)
+    const suffix=fallback && !purple &&
+      (text.match(levelRole)?.[1] || (separateBadge && (plain ? badgeText : badgeText.match(levelRole)?.[1])))
+    const accent=staffHint || (suffix ? (suffix==='群主' ? 'owner' : 'admin') : null)
+    // A plain q-tag is a level even when QQ omits the LV number.
+    const custom=text && !levelPrefix.test(text) && !title.classList.contains('group-level') &&
+      (!native || (variant && purple) || (!flat && title.matches('.special-title,.group-special-title')))
+    const priority=(custom || (native && !levelRole.test(text))) && (role==='neutral' ? accent : role)
+    return {name,badge,plain,title,role,accent,custom,priority,hasText:!!text || (!plain && !!badgeText)}
   }
+  const paintedLabels=new WeakMap()
   function paintLabel(el,label) {
+    const old=paintedLabels.get(el)
+    if (old?.name && old.name!==label?.name) mark(old.name,'data-tqq-priority',null)
+    if (old?.badge && old.badge!==label?.badge) mark(old.badge,'data-tqq-badge',null)
+    if (old?.title && old.title!==label?.title) {
+      mark(old.title,'data-tqq-custom',null)
+      mark(old.title,'data-tqq-accent',null)
+    }
+    if (label) paintedLabels.set(el,label)
+    else paintedLabels.delete(el)
     mark(el,'data-tqq-role',label?.role || null)
     if (!label) { mark(el,'data-tqq-role-only',null); return }
-    const {badge,plain,title}=label
+    const {name,badge,plain,title,priority}=label
+    if (name) mark(name,'data-tqq-priority',priority ? (priority==='owner' ? '群主' : '管理员') : null)
     if (badge) mark(badge,'data-tqq-badge',plain ? 'role' : 'title')
     if (title) {
-      const custom=title.textContent.trim() && !/^\s*lv[. ]*\d/i.test(title.textContent)
-      mark(title,'data-tqq-custom',custom ? '' : null)
+      mark(title,'data-tqq-custom',label.custom && !priority ? '' : null)
+      mark(title,'data-tqq-accent',label.accent)
     }
-    const tag=title?.textContent.trim() || (!plain && badge?.textContent.trim())
-    mark(el,'data-tqq-role-only',!tag && label.role!=='neutral' ? '' : null)
+    mark(el,'data-tqq-role-only',!label.hasText && label.role!=='neutral' ? '' : null)
   }
 
   function mark(node, attr, value) {
@@ -326,6 +387,7 @@
       if (part==='quote-title' || /(?:^|\s)reply-title(?:\s|$)/.test(classes)) hints.quote ||= node
       if (node.tagName==='VIDEO' || part==='video' || /(?:^|\s)(?:video-element|short-video-element|mix-message__container--video)(?:\s|$)/.test(classes)) hints.video=true
       if (part==='card' || /(?:^|\s)(?:ark-msg-content-container|ark-element|rich-ui-app-container|rich-ui-app-wrapper)(?:\s|$)/.test(classes)) hints.app=true
+      if (/(?:^|\s)(?:normal-file|file-element)(?:\s|$)/.test(classes)) hints.file ||= node
       if (part==='image' || /(?:^|\s)pic-element(?:\s|$)/.test(classes)) hints.media=true
       if ((part==='text' || node.classList.contains('text-normal')) && node.childNodes.length===1 &&
           node.firstChild.nodeType===3 && node.firstChild.length<=128 && emojiOnly.test(node.firstChild.nodeValue.trim())) hints.sticker=true
@@ -382,19 +444,26 @@
     if (!info.id) return
     const first=info.el.firstElementChild
     const message=first?.classList.contains('message') ? first : info.el.getElementsByClassName('message')[0]
-    if (!message || (!message.__vnode && !message.__vueParentComponent && !message.__VUE__)) return
+    const list=info.el.closest('.ml-list')
+    const room=list?.closest('[data-fq-group-key],[data-peer-uid],[data-group-id],[data-chat-id]')?.dataset || list?.dataset || {}
     let result
     try {
-      const inputs=[message.__vnode?.props, message.__vueParentComponent?.vnode?.props]
-      if (Array.isArray(message.__VUE__)) {
+      const inputs=[message?.__vnode?.props, message?.__vueParentComponent?.vnode?.props]
+      if (Array.isArray(message?.__VUE__)) {
         for (const view of message.__VUE__) inputs.push(view?.props)
       }
+      // Production builds may expose props only through the mounted list.
+      // Ignore sender labels, avatars and quoted/forwarded content.
+      if (list) for (const {vm,host} of mountedOwners(list,info.el)) {
+        if (host.matches('.ml-item,.message,.message-native,.message-container')) inputs.push(vm.props)
+      }
       for (const input of inputs) {
-        const record=input?.msgRecord ?? input?.messageRecord
-        if (!record) continue
-        const key=record.msgId ?? record.messageId
-        if (typeof key==='number' && !Number.isSafeInteger(key)) continue
-        if (String(key)!==info.id) continue
+        if (!input || !matchesRoom(input,room)) continue
+        const direct=input.msgRecord ?? input.messageRecord
+        const item=direct ? null : input.item
+        const record=direct ?? item?.msgRecord ?? item?.messageRecord ?? item?.data
+        if (!record || idOf(record)!==info.id || !matchesRoom(record,room)) continue
+        if (item && (!matchesRoom(item,room) || (idOf(item)!=='' && idOf(item)!==info.id))) continue
         const value=record.msgTimeMs ?? record.msgTime ?? record.messageTime ?? record.sentAt ?? record.sendTime
         if (!['string','number','bigint'].includes(typeof value)) continue
         const stamp=readTime(String(value))
@@ -770,10 +839,61 @@
     } catch { return '' }
     return result==='conflict' ? '' : result
   }
+  const peerStatusSelector='[aria-label^="在线状态"],[data-fq-part="chat-status"],[data-status-desc],[data-status-text],[class*="status" i],.chat-header__contact-state,.online-state,.state'
+  const statusGlyph=/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u
+  // The signal is the title's status slot, not a list of QQ status names.
+  // A name that already includes the glyph must remain intact.
+  function peerTitle(label,expected) {
+    const full=titleKey(titleText(label)),selected=titleKey(expected)
+    const exact=selected && comparableTitle(full)===comparableTitle(selected)
+    const title=label.parentElement?.matches('.panel-header__title,.chat-header__title') && label.parentElement
+    const candidate=el=>el && !el.hasAttribute('data-tqq-peer-icon') &&
+      (el.matches(peerStatusSelector) || statusGlyph.test(titleKey(titleText(el))) ||
+        el.matches('img[title],img[alt],svg[aria-label],[role="img"][aria-label]'))
+    let status=label.querySelector(peerStatusSelector)
+    // The native status button is a sibling after a hidden placeholder.
+    // Stay inside this title so an action button can never become a subtitle.
+    if (!status && title) {
+      status=title.querySelector(':scope > [aria-label^="在线状态"]')
+      if (!status && candidate(label.nextElementSibling)) status=label.nextElementSibling
+    }
+    const last=label.lastElementChild
+    if (!status && candidate(last) && (!exact || !titleKey(titleText(last)))) status=last
+    if (!status && selected && !exact && last?.matches('span,div') && !last.hasAttribute('data-tqq-peer-icon')) {
+      const tail=titleKey(titleText(last))
+      if (tail && full.endsWith(tail) && titleKey(full.slice(0,-tail.length))===selected) status=last
+    }
+    if (status) {
+      const token=titleKey(titleText(status))
+      const hidden=el=>el.hidden || el.getAttribute('aria-hidden')==='true' || el.style.display==='none'
+      const disabled=hidden(status)
+      if (label.contains(status)) {
+        const item=branch(label,status)
+        if (titleKey(titleText(item))===token) status=item
+      }
+      const next=status.nextElementSibling
+      const detail=next?.matches('[data-fq-part="status-text"],[class*="status-text"],[class*="status-desc"],[class*="status__text"],[class*="status__desc"]') ? next : null
+      let name=full
+      if (label.contains(status)) {
+        for (const el of [detail,status]) {
+          const suffix=titleKey(titleText(el))
+          if (suffix && name.endsWith(suffix)) name=name.slice(0,-suffix.length).trim()
+        }
+      }
+      if (!name || disabled || hidden(status)) return {name:name || full}
+      return {name,status,box:status.parentElement,detail:detail && !hidden(detail) && detail.textContent.trim() ? detail : null}
+    }
+    // Split a text-only title only when the selected row confirms the prefix.
+    if (!exact && selected && full.startsWith(selected)) {
+      const note=full.slice(selected.length).trim()
+      if (statusGlyph.test(note)) return {name:selected,box:label,note}
+    }
+    return {name:full}
+  }
   function dmTitleMatches(label,current) {
     if (!label || !current) return false
     const match=text=>comparableTitle(titleKey(text))===comparableTitle(current)
-    if (match(label.textContent) || match(label.textContent.replace(/\s*[🔋🪫]\ufe0f?\s*$/u,''))) return true
+    if (match(label.textContent) || match(peerTitle(label,current).name)) return true
     const primary=label.querySelector('.text-ellipsis,.nickname,.contact-name')
     return !!primary && match(primary.textContent)
   }
@@ -830,19 +950,8 @@
     if (state?.rows) mark(chat,'data-tqq-private',privateChat(chat,state.rows) ? '' : null)
   }
 
-  function paintClock(wrapper, stamp, divider, estimate=null) {
-    if (wrapper) mark(wrapper,'data-tqq-clock',stamp?.label || estimate)
-    // Only an exact, redundant HH:mm divider may disappear. Native date,
-    // unread & system labels remain in the transcript and break runs.
-    if (divider) {
-      const label = divider.textContent.trim()
-      const redundant = stamp && /^\d{1,2}[:：]\d{2}(?:[:：]\d{2})?$/.test(label) && readTime(label)?.label === stamp.label
-      mark(divider, 'data-tqq-inline', redundant ? '' : null)
-    }
-  }
-
   // QQ can present one day as "昨天", "12-15" and a full timestamp.
-  // Normalize the calendar only for comparison, never to invent a time.
+  // A date-only marker must never invent a time for a message.
   function calendarDay(stamp) {
     const relative=['今天','昨天','前天'].indexOf(stamp.day)
     let d
@@ -859,17 +968,57 @@
     }
     return {year:d.getFullYear(),month:d.getMonth()+1,day:d.getDate()}
   }
+  function sameDay(a,b) {
+    return a && b && a.month===b.month && a.day===b.day && (!a.year || !b.year || a.year===b.year)
+  }
+  function dateTitle(day,now=new Date()) {
+    const year=now.getFullYear()
+    if (day.year===year && day.month===now.getMonth()+1 && day.day===now.getDate()) return '今天'
+    return (day.year && day.year!==year ? day.year+'年' : '')+day.month+'月'+day.day+'日'
+  }
+  function readDivider(node,segment) {
+    if (!node?.matches(SEPARATOR)) return null
+    const label=node.textContent.trim()
+    const clock=readTime(label)
+    const day=calendarDay(segment?.day ? segment : clock?.day ? clock : {day:label})
+    return {node, day, minute:timeOnly(node) ? clock?.label : null}
+  }
+  // Only the first mounted separator for the day needs a pill. Recompute
+  // this choice on prepend/removal without re-reading cached message DOM.
+  function paintDivider(marker,stamp,lastDay,dates) {
+    if (!marker) return lastDay
+    const {node,minute}=marker
+    const redundant=minute && minute===stamp?.label
+    let day=visibleDivider(node) && (marker.day || (redundant && stamp.day && calendarDay(stamp)))
+    if (day && !day.year && stamp?.day) {
+      const dated=calendarDay(stamp)
+      if (dated?.year && sameDay(day,dated)) day=dated
+    }
+    const repeat=!!sameDay(day,lastDay)
+    const label=day && !repeat ? dateTitle(day) : null
+    if (label) dates.push({node,day})
+    const inline=!!(!day && redundant)
+    if (marker.repeat!==repeat || marker.label!==label || marker.inline!==inline) {
+      mark(node,'data-tqq-day',label)
+      mark(node,'data-tqq-day-repeat',repeat ? '' : null)
+      mark(node,'data-tqq-inline',inline ? '' : null)
+      marker.repeat=repeat
+      marker.label=label
+      marker.inline=inline
+    }
+    return day || lastDay
+  }
   // A time-only label is not a date boundary. Keep real calendar, system
   // and unread boundaries even if the same person posts a forwarded card.
   function timeOnly(node) {
     return node?.matches(SEPARATOR) && /^\d{1,2}[:：]\d{2}(?:[:：]\d{2})?$/.test(node.textContent.trim())
   }
   function consecutive(a, b) {
-    if (!a || !b || a.hostRun || b.hostRun || b.divider || a.own !== b.own) return false
+    if (!a || !b || a.hostRun || b.hostRun || a.own !== b.own) return false
     if (a.clock && b.clock) {
       if (a.clock.day && b.clock.day && a.clock.day!==b.clock.day) {
         const x=calendarDay(a.clock),y=calendarDay(b.clock)
-        if (!x || !y || x.month!==y.month || x.day!==y.day || (x.year && y.year && x.year!==y.year)) return false
+        if (!sameDay(x,y)) return false
       }
       // A minute-only divider has no second component. It cannot prove
       // reversed ordering within that minute.
@@ -1035,6 +1184,17 @@
     scheduleTrims()
   }
 
+  // A GIF can be rendered much smaller than its source dimensions. Watch
+  // only animated media; a recycled row must release the old image.
+  const gifTargets=new WeakMap()
+  const compactGif=(w,h)=>w>0 && h>0 && Math.max(w,h)<=96
+  const gifSizes=typeof ResizeObserver==='function' && new ResizeObserver(entries=>{
+    for (const {target,contentRect} of entries) {
+      const box=target.closest(boxSelector)
+      if (box && gifTargets.get(box)===target)
+        mark(box,'data-tqq-emoji',compactGif(contentRect.width,contentRect.height)?'gif':null)
+    }
+  })
   function fitPhoto(box, pic, payload, video) {
     if (!box) return
     const face = '.market-face-element,.face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji,[data-fq-part="sticker"]'
@@ -1050,11 +1210,25 @@
       !payload.querySelector('.market-face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji') &&
       (glyph || faces || payload.classList.contains('mix-message__container--face'))
     const sequence=small && (faces>1 || glyph && !soloEmoji.test(text))
-    mark(box,'data-tqq-emoji',sequence?'sequence':small?'':null)
-    mark(box,'data-tqq-video',video?'':null)
-    mark(box,'data-tqq-photo',pic || video?'single':sticker?'sticker':null)
     const img=pic?.matches('img') ? pic : pic?.querySelector('img')
     const src=img?.getAttribute('src') || img?.currentSrc
+    const gif=pic && (pic.matches('.pic-element--gif,[data-type="gif"]') ||
+      /(?:^data:image\/gif[;,]|\.gif(?:[?#]|$))/i.test(src) || img?.alt?.toLowerCase()==='gif')
+    const media=gif ? (img || pic) : sticker && !small ? payload.querySelector('img,canvas') : null
+    const prior=gifTargets.get(box)
+    if (prior && prior!==media) {
+      gifSizes?.unobserve?.(prior)
+      gifTargets.delete(box)
+    }
+    if (media && prior!==media) {
+      gifTargets.set(box,media)
+      if (gifSizes) gifSizes.observe(media)
+    }
+    const tiny=media && (prior===media && gifSizes ? box.dataset.tqqEmoji==='gif' :
+      compactGif(Number(media.getAttribute('width')),Number(media.getAttribute('height'))))
+    mark(box,'data-tqq-emoji',sequence?'sequence':small?'':tiny?'gif':null)
+    mark(box,'data-tqq-video',video?'':null)
+    mark(box,'data-tqq-photo',pic || video?'single':sticker?'sticker':null)
     const last=photoState.get(box)
     if (last && last.src===src && last.img===img) return
     if (last) {
@@ -1065,7 +1239,7 @@
         box.style.removeProperty('--tqq-trim-x')
       }
     }
-    if (!img || !img.complete || img.naturalWidth<420 || img.closest('.pic-element--gif')) return
+    if (!img || gif || !img.complete || img.naturalWidth<420) return
     const job={img,src}
     photoState.set(box,job)
     photoQueue.set(box,job)
@@ -1112,6 +1286,22 @@
       !box.querySelector('.normal-file, .forward-msg, .ark-msg-content-container, .mix-message__container--market-face, .rich-ui-app-container, .file-element, [data-fq-part="card"]')
   }
 
+  // Give the last line its own timestamp space only for the two plain
+  // text shapes. Mixed media, actions and reactions keep the native slots.
+  function inlineText(info) {
+    const {payload,wrapper,tips,repeat,reply}=info
+    if (!payload || reply || repeat || info.sticker || info.video || info.file ||
+        payload.parentElement!==wrapper || !wrapper.classList.contains('message-content__wrapper') ||
+        tips?.querySelector('.reaction-item,.reaction-item-bg,.more-reaction-item')) return false
+    const body=payload.firstElementChild
+    if (payload.childElementCount!==1 || !body.classList.contains('message-content') || body.childElementCount!==1) return false
+    const part=body.firstElementChild
+    const text=part.classList.contains('text-normal') ? part :
+      part.classList.contains('text-element') && part.childElementCount===1 ? part.firstElementChild : null
+    return text?.classList.contains('text-normal') && !text.childElementCount && text.firstChild?.nodeType===3 &&
+      !part.matches('a,.text-link,.text-element--at,[role="button"]') && !text.matches('a,.text-link,[role="button"]')
+  }
+
   function inspect(el, state, previous) {
     if (!el.classList.contains('ml-item') && el.dataset.fqRegion!=='message-item')
       return {el,break:!timeOnly(el) && visibleDivider(el),
@@ -1125,11 +1315,12 @@
       else if (c.contains('message-tips') || p==='message-actions') tips=node
       else if (c.contains('avatar-span') || c.contains('avatar-native') || c.contains('message-container__avatar') || p==='avatar') avatar=node
     }
-    const {divider,notice,times,quote,media,sticker,video,repeat,plain,app}=rowHints(el)
+    const {divider,notice,times,quote,media,sticker,video,repeat,plain,app,file}=rowHints(el)
     if (previous?.repeat && previous.repeat!==repeat) mark(previous.repeat,'data-tqq-repeat',null)
     if (repeat && box?.contains(repeat)) mark(repeat,'data-tqq-repeat','')
-    if (!wrapper && !notice && timeOnly(divider))
-      return {el,break:false,segment:timeOf(divider),standalone:divider}
+    if (!wrapper && !notice && divider?.matches(SEPARATOR))
+      return {el,break:!timeOnly(divider) && visibleDivider(divider),standalone:divider,
+        segment:timeOf(divider) || timeOf(divider.querySelector('.babble,time,[title]'))}
     if (!wrapper || notice || el.matches(NOTICE)) return {el,box,wrapper,divider}
     payload=wrapper.getElementsByClassName('msg-content-container')[0]
     const own = box.classList.contains('message-container--self') || box.classList.contains('message-container--align-right') ||
@@ -1137,10 +1328,13 @@
       !payload?.classList.contains('container--others') && (box.dataset.fqDirection==='out' || el.dataset.fqDirection==='out'))
     const forward=wrapper.firstElementChild?.classList.contains('forward-msg') ||
       (payload && (payload.classList.contains('forward-msg') || payload.firstElementChild?.classList.contains('forward-msg')))
-    const card=app && !forward && !quote
+    const incomingFile=!own && file && wrapper.contains(file) && !file.closest('.reply-element,.reply-message__inner,.forward-msg,[data-fq-part="quote"]')
+    const card=(app || incomingFile) && !forward && !quote
     const clip=video && !forward && !card && videoOnly(payload || wrapper)
     const info={el,box,wrapper,divider,own,payload,name,tips,forward,sticker,repeat,plain,card,video:clip,pic:media && !forward && !card && !clip ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
     info.stamp=clock(info,previous,state,times)
+    info.file=!!file
+    info.incomingFile=incomingFile
     if (previous && previous.id===info.id && previous.payload===payload) {
       info.clockChecked=previous.clockChecked
     }
@@ -1156,15 +1350,15 @@
     return info
   }
 
-  function group(list, dirty, reorder=false) {
-    if (!list.isConnected || !list.closest(AREA)) return
+  function group(list, dirty, reorder=false, append=false) {
+    const area=list.closest(AREA)
+    if (!list.isConnected || !area) return
     const state = lists.get(list)
     if (!state) return
     if (!state.roles) state.roles = new Map()
-    const room=chatKey(list) || chatKey(list.closest(AREA)) || chatKey(list.closest('.message-panel,.aio'))
+    const room=chatKey(list) || chatKey(area) || chatKey(list.closest('.message-panel,.aio'))
     const account=list.closest('[data-account-id]')?.dataset.accountId
     if (state.room!==room || state.account!==account) {
-      const area=list.closest(AREA)
       if (jumpHistory.get(area)?.list===list) clearHistoryJump(area)
       state.account=account
       state.room=room
@@ -1179,8 +1373,11 @@
       state.members=[]
       state.cache=new WeakMap()
       dirty=null
+      append=false
     }
-    if (reorder || !dirty) {
+    if (append) {
+      state.order.push(...dirty)
+    } else if (reorder || !dirty) {
       if (state.unseen) for (const row of state.unseen) {
         if (!row.isConnected || !list.contains(row)) {
           state.clockObserver.unobserve(row)
@@ -1201,52 +1398,132 @@
       visit(list)
       state.order = order
     }
-    const rows = []
     let needFaces=!dirty || reorder
-    let prev = null, separator = null, leadingClock, hasCandidates=false
-    for (const el of state.order) {
-      let info = state.cache.get(el)
-      if (!dirty || !info || dirty.has(el)) {
-        const before=info?.current?.sender
-        info = inspect(el, state, info)
-        const after=info.current?.sender
-        if (before?.nick!==after?.nick || before?.key!==after?.key || before?.src!==after?.src || before?.image!==after?.image) needFaces=true
-        state.cache.set(el, info)
-        info.fresh = true
+    function refresh(el,old) {
+      const before=old?.current?.sender
+      const info=inspect(el,state,old)
+      info.marker=readDivider(info.divider || info.standalone || (info.break!=null ? el : null),info.segment)
+      // A hover label can refine the time but must never create a day break.
+      info.date=info.current?.clock?.day ? calendarDay(info.current.clock) : null
+      if (old?.dayStart && !info.current) mark(el,'data-tqq-day-start',null)
+      if (old?.marker && old.marker.node!==info.marker?.node) {
+        for (const key of ['data-tqq-day','data-tqq-day-repeat','data-tqq-inline']) mark(old.marker.node,key,null)
       }
-      if (info.break != null) {
-        if (info.break) prev=null
-        if (info.break || info.segment) leadingClock=info.segment
-        if (separator) paintClock(null,null,separator)
-        separator = info.standalone || (el.matches(SEPARATOR) ? el : null)
-        continue
-      }
-      if (separator) {
-        // Only an exact duplicate may hide a standalone divider.
-        paintClock(null,info.stamp,separator)
-        separator = null
-      }
-      info.boundary=!prev?.current || !!info.current?.divider
-      info.leadingClock=leadingClock
-      leadingClock=null
-      if (!info.stamp && info.minute!=null) hasCandidates=true
-      if (info.fresh || info.previous !== prev?.el || prev?.fresh) {
-        info.joins = consecutive(prev?.current, info.current)
-        info.previous = prev?.el
-      }
-      info.continues = false
-      if (info.joins && prev) prev.continues = true
-      rows.push(info)
-      prev = info
+      const after=info.current?.sender
+      if (old?.own!==info.own || before?.nick!==after?.nick || before?.alt!==after?.alt ||
+          before?.key!==after?.key || before?.src!==after?.src || before?.image!==after?.image) needFaces=true
+      state.cache.set(el,info)
+      info.fresh=true
+      return info
     }
-    if (separator) paintClock(null,null,separator)
-    if (hasCandidates) estimateClocks(rows)
+
+    // When a mounted message changes, only the two pairs touching it can
+    // change their join state. Date pills and estimates need the ordered pass.
+    let patch=dirty && (!reorder || append) && !state.hasCandidates && dirty.size<=16 ? new Set() : null
+    if (patch) for (const el of dirty) {
+      const old=state.cache.get(el)
+      if (!append && (!old?.current || old.divider || old.leadingClock || state.rows[old.index]!==old)) {
+        patch=null
+        break
+      }
+      const info=refresh(el,old)
+      dirty.delete(el)
+      const dayChanged=old?.dayStart || (append ? info.date && !sameDay(info.date,state.lastDay) :
+        info.current?.clock?.day!==old.current.clock?.day)
+      if (!info.current || info.divider || dayChanged || (!info.stamp && info.minute!=null)) {
+        patch=null
+        break
+      }
+      info.index=append ? state.rows.length : old.index
+      info.previous=append ? state.rows.at(-1)?.el : old.previous
+      info.split=false
+      info.boundary=append ? !state.rows.at(-1)?.current : old.boundary
+      state.rows[info.index]=info
+      patch.add(info.index)
+    }
+    const rows=patch ? state.rows : []
+    let paint=rows
+    if (patch) {
+      const affected=new Set()
+      for (const i of patch) {
+        for (const at of [i,i+1]) {
+          const curr=rows[at],prev=rows[at-1]
+          if (!curr) continue
+          const adjacent=prev && curr.previous===prev.el
+          curr.joins=!!adjacent && !curr.split && consecutive(prev.current,curr.current)
+          if (adjacent) {
+            prev.continues=curr.joins
+            affected.add(prev)
+          }
+          affected.add(curr)
+        }
+      }
+      paint=affected
+    } else {
+      let prev = null, separator = null, leadingClock, lastDay, hasCandidates=false
+      const dates=[]
+      for (const el of state.order) {
+        let info = state.cache.get(el)
+        if (!dirty || !info || dirty.has(el)) info=refresh(el,info)
+        if (info.break != null) {
+          if (separator) lastDay=paintDivider(separator,null,lastDay,dates)
+          if (info.break && !sameDay(info.marker?.day,lastDay)) prev=null
+          if (info.break || info.segment) leadingClock=info.segment
+          separator = info.marker
+          continue
+        }
+        // A dated divider loses its HH:mm when rendered as a date pill.
+        // Keep that minute only on the immediately following bubble.
+        const leadingLabel=info.current && !info.marker && separator?.day && visibleDivider(separator.node)
+          ? leadingClock?.label : null
+        info.leadingChanged=info.leadingLabel!==leadingLabel
+        info.leadingLabel=leadingLabel
+        if (separator) {
+          lastDay=paintDivider(separator,info.stamp,lastDay,dates)
+          separator = null
+        }
+        if (info.marker) lastDay=paintDivider(info.marker,info.stamp,lastDay,dates)
+        // A virtual slice may start after QQ's separator, or cross midnight
+        // without one. Only a dated message record can supply a missing day.
+        const start=info.date && !info.marker && !leadingClock?.day && !sameDay(info.date,lastDay)
+        if (start) {
+          dates.push({node:el,day:info.date})
+          lastDay=info.date
+        }
+        const dayStart=start && (dates.length>1 || !rows.length) ? dateTitle(info.date) : null
+        if (info.dayStart!==dayStart && (dayStart || info.dayStart || info.fresh))
+          mark(el,'data-tqq-day-start',dayStart)
+        info.dayStart=dayStart
+        // A collapsed same-day separator still bounds clock estimates, but
+        // must not split the sender's avatar, name and tail into two runs.
+        const split=!!(start && dates.length>1 || info.current?.divider && !info.marker?.repeat)
+        info.boundary=split || !prev?.current || !!info.current?.divider || !!leadingClock?.day
+        info.leadingClock=leadingClock
+        leadingClock=null
+        if (!info.stamp && info.minute!=null) hasCandidates=true
+        if (info.fresh || info.previous !== prev?.el || prev?.fresh || info.split!==split) {
+          info.split=split
+          info.joins = !split && consecutive(prev?.current, info.current)
+          info.previous = prev?.el
+        }
+        info.continues = false
+        if (info.joins && prev) prev.continues = true
+        info.index=rows.length
+        rows.push(info)
+        prev = info
+      }
+      if (separator) paintDivider(separator,null,lastDay,dates)
+      state.dates=dates
+      state.lastDay=lastDay
+      state.hasCandidates=hasCandidates
+      if (hasCandidates) estimateClocks(rows)
+    }
     const outgoing=rows.at(-1)?.own
     if (state.outgoing!==outgoing && jumpOwners.size) placeJumps()
     state.outgoing=outgoing
     state.rows=rows
-    const history=jumpHistory.get(list.closest(AREA))
-    if (reorder && history?.list===list && history.far) checkDistance(history.area,history.port)
+    const history=jumpHistory.get(area)
+    if (history?.list===list && (reorder && history.far || !patch && history.date)) checkDistance(area,history.port)
     if (reorder && reading && readingHistory(list)) sampleHistory(reading)
     const isPrivate=privateChat(list,rows)
     const changedKind=isPrivate!==list.hasAttribute('data-tqq-private')
@@ -1255,18 +1532,21 @@
       state.headReady=!!rows.length
       scheduleHeading(panelOf(list))
     }
-    if (needFaces && !list.hasAttribute('data-tqq-private')) updateFace(list)
-    for (const info of rows) {
+    if (needFaces) {
+      state.facesDirty=true
+      if (!isPrivate) updateFace(list)
+    }
+    for (const info of paint) {
       const {el, current, joins, continues} = info
       const run = joins ? (continues ? 'middle' : 'last') : (continues ? 'first' : null)
       if (info.fresh || info.run !== run) mark(el,'data-tqq-run',run)
       info.run = run
-      if (info.fresh || info.clockChanged) {
+      if (info.fresh || info.clockChanged || info.leadingChanged) {
         // The minute can stay identical when its source changes.
-        if (info.box) mark(info.box,'data-tqq-estimated',info.estimate ? '' : null)
-        paintClock(info.wrapper,info.stamp,info.divider,info.estimate)
+        const label=info.stamp?.label || info.leadingLabel || info.estimate
+        if (info.box) mark(info.box,'data-tqq-estimated',info.estimate && !info.leadingLabel ? '' : null)
+        if (info.wrapper) mark(info.wrapper,'data-tqq-clock',label)
         if (info.tips) {
-          const label=info.stamp?.label || info.estimate
           const reaction=!info.own && !info.pic && !info.video && label && info.tips.querySelector('.reaction-item,.reaction-item-bg')
           mark(info.tips,'data-tqq-reaction-time',reaction ? label : null)
         }
@@ -1277,9 +1557,11 @@
       retryClocks(list,state,info)
       if (info.box) {
         mark(info.box,'data-tqq-forward',info.forward ? '' : null)
-        mark(info.box,'data-tqq-card',info.card ? '' : null)
-        const text=current && !info.card && !info.forward && !info.pic && (info.plain || textBubble(info.box,info.wrapper,info.payload))
-        mark(info.box,'data-tqq-text',text ? '' : null)
+        mark(info.box,'data-tqq-card',info.card ? (info.incomingFile ? 'file' : '') : null)
+        const body=current && !info.card && !info.forward && !info.pic
+        const inline=body && inlineText(info)
+        const text=body && (inline || info.plain || textBubble(info.box,info.wrapper,info.payload))
+        mark(info.box,'data-tqq-text',text ? (inline ? 'inline' : '') : null)
         mark(info.box,'data-tqq-out',info.own ? '' : null)
         mark(info.box,'data-tqq-reply',info.reply || null)
         mark(info.box,'data-tqq-quote-color',info.tint || null)
@@ -1297,7 +1579,7 @@
   function changedRows(list, records) {
     const dirty = new Set()
     const state=lists.get(list)
-    let reorder = false, moved
+    let reorder = false, moved, tailInsert
     for (const event of records) {
       const node = event.target.nodeType===1 ? event.target : event.target.parentElement
       if (!node) continue
@@ -1322,6 +1604,9 @@
         dirty.add(row)
         if (event.attributeName==='class' && !lists.get(list).cache.has(row)) reorder = true
       } else if (event.type==='childList' || event.attributeName==='class') {
+        // The host also reports direction and delivery attributes on each
+        // inserted message. Count structural changes, not mutation records.
+        tailInsert=!reorder && node===list && !event.removedNodes.length && !event.nextSibling ? event : null
         reorder = true
         // Moving an existing row generates a removal and an insertion in
         // the same batch. Keep its parsed contents, but still recompute its
@@ -1344,7 +1629,16 @@
       const boundary = !row && node!==list && node.closest(BREAK)
       if (boundary) dirty.add(boundary)
     }
-    if (reorder || dirty.size) group(list,dirty,reorder)
+    if (reorder || dirty.size) {
+      // Only a clean append after the last known message can extend the
+      // previous order. Moves, wrappers and trailing separators use discovery.
+      const tail=state.rows?.at(-1)
+      const append=tailInsert && tail?.current && tail.el===state.order.at(-1) &&
+        tail.el===tailInsert.previousSibling && dirty.size===tailInsert.addedNodes.length &&
+        dirty.size<=16 && Array.from(tailInsert.addedNodes).every(node=>
+          node.classList?.contains('ml-item') && dirty.has(node))
+      group(list,dirty,reorder,append)
+    }
   }
 
   const pending = new WeakSet()
@@ -1404,7 +1698,10 @@
         const row = event.target.closest(ROW)
         const info = lists.get(list).cache.get(row)
         if (info?.pic && (info.pic===event.target || info.pic.contains(event.target))) fitPhoto(info.box,info.pic,info.payload)
-        if (info?.current?.sender?.image===event.target) updateFace(list)
+        if (info?.current?.sender?.image===event.target) {
+          lists.get(list).facesDirty=true
+          updateFace(list)
+        }
       },true)
     }
     if (roster) refreshPanel(panelOf(list))
@@ -2071,12 +2368,15 @@
   function rememberGroup(view,meta,state) {
     const {group}=meta
     const known=view.cache.get(group) || new Map()
+    // Repainting an inbox summary need not revisit every mounted avatar.
+    // Rebuild on a changed sender/image, membership, group or cache eviction.
+    if (!state.facesDirty && state.indexedBook===known && state.indexedMembers===state.members) return
+    state.facesDirty=false
     const seen=new Map()
     function add(person,own) {
-      if (!person) return
+      if (!person?.src || person.src==='none') return
       const name=clean(own ? '我' : person.nick || person.alt)
       const key=person.key && person.key!=='0' ? person.key : ''
-      if (!person.src || person.src==='none') return
       const candidate={key,src:person.src,image:person.image && new WeakRef(person.image),ready:!!person.image?.naturalWidth}
       if (key && (candidate.ready || !seen.get('k:'+key)?.ready)) seen.set('k:'+key,candidate)
       if (!name) return
@@ -2239,6 +2539,130 @@
   // Keep QQ's actual title button, menu and text. The extra icon is drawn
   // from the selected conversation's own picture, never the last sender.
   const headings=new WeakMap()
+  const peerLines=new WeakMap()
+  // Accept only text supplied for this status. Numeric status IDs, device
+  // flags, the conversation preview and user signatures are not captions.
+  function statusText(source) {
+    if (!source) return ''
+    const text=value=>typeof value==='string' && !/^\s*\d+\s*$/.test(value) ? titleKey(value) : ''
+    const direct=text(source.statusDesc) || text(source.statusText) || text(source.statusDescription)
+    if (direct) return direct
+    for (const key of ['customStatus','statusInfo','onlineStatus','userStatus','extOnlineStatus','extStatus','status']) {
+      const field=source[key],value=field?.__v_isRef ? field.value : field
+      if (key==='customStatus' && text(value)) return text(value)
+      if (!value || typeof value!=='object') continue
+      const result=text(value.description) || text(value.desc) || text(value.statusDesc) ||
+        text(value.statusText) || text(value.text) || text(value.wording) || text(value.name)
+      if (result) return result
+    }
+    return text(source.statusName)
+  }
+  // On QQ for macOS the status icon owns a separate Vue root. Consult
+  // only the selected DM's record, and only while both icon IDs agree.
+  function selectedStatusText(icon,active) {
+    const map=icon.ctx?.onlineStatusStore?.contactOnlineStatusMap
+    const {statusId,extStatusId}=icon.props || {}
+    if (!map?.get || statusId==null || extStatusId==null || active?.kind!=='dm' ||
+        !active.row.matches(selected)) return ''
+    const owner=sidebarOwners(active.row).find(item=>item.el===active.row && item.vm.ctx?.rCItemData)?.vm
+    const contact=owner?.ctx.rCItemData
+    if (!contact?.peerUid || chatKind(contact.chatType)!=='dm' ||
+        (active.id && active.id!==String(contact.peerUid)) ||
+        (owner.ctx.peerUid && owner.ctx.peerUid!==contact.peerUid) ||
+        (owner.props?.contactId && owner.props.contactId!==contact.contactId)) return ''
+    const record=map.get(contact.peerUid)
+    if (record?.status!==statusId || record.extStatus!==extStatusId || !record.customStatus) return ''
+    return statusText({customStatus:record.customStatus})
+  }
+  // Production QQ may only expose the rendered component through the app
+  // root. Prune sibling branches before reading their children. Only the
+  // status and title components may supply a caption, never a message row.
+  function mountedStatusText(target,box,active) {
+    let root=target
+    while (root && !root._vnode) root=root.parentElement
+    if (!root) return ''
+    const nodes=new Set([root._vnode])
+    for (const v of nodes) {
+      if (!v || typeof v!=='object') continue
+      const el=v.el
+      if (el?.nodeType===1 && !el.contains(target) && !target.contains(el)) continue
+      const vm=v.component
+      if (vm && !vm.isUnmounted) {
+        const host=vm.vnode?.el
+        if (host?.nodeType===1 && (host===box || target.contains(host))) {
+          const text=statusText(vm.props) || statusText(vm.setupState) || selectedStatusText(vm,active)
+          if (text) return text
+          if (host===target && /tooltip/i.test(vm.type?.name || '') && typeof vm.props?.content==='string')
+            return vm.props.content
+        }
+        nodes.add(vm.subTree)
+      }
+      if (Array.isArray(v.children)) for (const child of v.children) nodes.add(child)
+      if (Array.isArray(v.dynamicChildren)) for (const child of v.dynamicChildren) nodes.add(child)
+    }
+    return ''
+  }
+  function statusDescription(parts,active) {
+    const {status,box,note}=parts
+    const shown=titleKey(status?.textContent || note)
+    if (shown && !emojiOnly.test(shown)) return '' // QQ already paints the text.
+    const target=status || box
+    const child=status?.querySelector('[data-status-desc],[data-status-text],[aria-description],[title],[aria-label],img[alt]')
+    const nodes=[status,child].filter(Boolean)
+    let text=''
+    for (const el of nodes) {
+      const ref=el.getAttribute('aria-describedby')
+      const tip=ref && document.getElementById(ref)
+      text=el.dataset?.statusDesc || el.dataset?.statusText || el.getAttribute('aria-description') ||
+        (tip && tip.matches('[role="tooltip"]') && tip.textContent) || el.getAttribute('data-tooltip') || el.getAttribute('title')
+      if (text) break
+    }
+    try {
+      for (const el of new Set([target,child,box])) {
+        if (text || !el) continue
+        for (const props of previewProps(el)) {
+          text=statusText(props)
+          if (text) break
+        }
+      }
+      if (!text) text=mountedStatusText(target,box,active)
+      // The selected contact can supply wording even when the title has
+      // just an image. Never borrow it from a different or recycled row.
+      if (!text && active) boundRecent(active.row,item=>{
+        if (!text && (!item.peerUid || !active.id || String(item.peerUid)===active.id)) text=statusText(item)
+      })
+    } catch { /* Component replaced between the title and selection updates. */ }
+    for (const el of nodes) {
+      if (!text) text=el.getAttribute('aria-label') || el.getAttribute('alt')
+    }
+    // QQ prefixes the accessible button label with its role. Leave the
+    // accessible name intact and use only its value as the visible caption.
+    text=titleKey(text)
+    if (text && text===titleKey(status?.getAttribute('aria-label'))) text=text.replace(/^在线状态(?:[\s:：,，]+|$)/,'')
+    const glyph=shown || titleKey(titleText(status))
+    if (glyph && emojiOnly.test(glyph) && text.startsWith(glyph)) text=text.slice(glyph.length).trim()
+    return emojiOnly.test(text) ? '' : text
+  }
+  function syncPeerLines(panel,parts,active) {
+    const caption=parts?.box && !parts.detail && [parts.note,statusDescription(parts,active)].filter(Boolean).join(' ')
+    const node=parts?.status
+    if (node && !caption && !parts.detail && !node.textContent.trim() && !node.childElementCount &&
+        !node.matches('img,svg,[role="img"]')) parts=null
+    const old=peerLines.get(panel)
+    if (old?.status && old.status!==parts?.status) old.status.removeAttribute('data-tqq-dm-status')
+    if (old?.detail && old.detail!==parts?.detail) old.detail.removeAttribute('data-tqq-dm-detail')
+    if (old?.box && old.box!==parts?.box) {
+      for (const key of ['data-tqq-dm-lines','data-tqq-dm-name','data-tqq-dm-note']) old.box.removeAttribute(key)
+    }
+    if (!parts?.box) return peerLines.delete(panel)
+    const {box,status,name,note,detail}=parts
+    if (status) mark(status,'data-tqq-dm-status','')
+    if (detail) mark(detail,'data-tqq-dm-detail','')
+    mark(box,'data-tqq-dm-lines','')
+    mark(box,'data-tqq-dm-name',note ? name : null)
+    mark(box,'data-tqq-dm-note',caption || null)
+    peerLines.set(panel,{box,status,detail})
+  }
   const groupCount=/\s*[(（]\s*([1-9]\d{0,6}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*[)）]\s*$/
   const headerName='.chat-header__contact-name,.chat-header__title,[data-fq-part="chat-title"]'
   function clearHeading(panel) {
@@ -2253,17 +2677,21 @@
   function syncHeading(panel,view) {
     const chat=currentList(panel,view.list),label=chat && currentLabel(panel,chat)
     if (chat) syncChatKind(chat)
+    const direct=chat?.hasAttribute('data-tqq-private')
+    const peer=label && direct ? peerTitle(label,view.active?.title) : null
+    const room=chatKey(chat) || chatKey(chat?.closest(AREA)) || chatKey(chat?.closest('.aio,.message-panel'))
+    const selectedPeer=peer && view.active?.kind!=='group' && view.active?.row.isConnected &&
+      (!room || !view.active.id || room===view.active.id) &&
+      (comparableTitle(peer.name)===comparableTitle(view.active.title) || dmTitleMatches(label,view.active.title))
+    syncPeerLines(panel,peer,selectedPeer ? view.active : null)
     if (!label) return clearHeading(panel)
-    const direct=chat.hasAttribute('data-tqq-private')
     if (direct && !desktop?.aside.contains(view.sessions)) return clearHeading(panel)
-    const {name,count,amount}=direct ? {name:titleKey(label.textContent)} : groupTitle(label)
-    const selectedPeer=view.active?.kind!=='group' && view.active?.row.isConnected && dmTitleMatches(label,view.active.title)
+    const {name,count,amount}=peer || groupTitle(label)
     const meta=direct ? (selectedPeer ? view.active : null) : sessionForChat(view,chat,name)
     const type=(chat.closest(TYPE) || meta?.row)?.dataset
     const kind=chatKind(type?.fqChatType || type?.chatType || type?.fqConversationType)
     const prev=headings.get(panel)
     const account=panel.dataset.accountId || document.body.dataset.accountId
-    const room=chatKey(chat) || chatKey(chat.closest(AREA)) || chatKey(chat.closest('.aio,.message-panel'))
     const title=comparableTitle(name)
     // Keep one rendered icon for the open conversation even after its
     // virtual row is unmounted. Do not retain its row or the full image.
@@ -2779,6 +3207,19 @@
     if (area) checkDistance(area,event.target,true)
     if (reading && event.target===reading.port && readingHistory(reading.list)) sampleHistory(reading)
   },{capture:true,passive:true})
+  document.addEventListener('scrollend',event=>{
+    const area=event.target.closest?.('.chat-msg-area')
+    if (!area) return
+    const state=jumpHistory.get(area)
+    if (state?.port===event.target && state.far) checkDistance(state.area,state.port)
+    // A row can receive its binding silently after the initial idle pass.
+    const list=currentList(area),cache=list && lists.get(list)
+    if (!cache?.rows || !event.target.contains(list)) return
+    for (const row of cache.rows) {
+      if (row.current && !row.stamp && !cache.unseen?.has(row.el)) cache.waiting.add(row.el)
+    }
+    flushClocks(list,cache)
+  },{capture:true,passive:true})
 
   function mountHeader(area) {
     const list=currentList(area)
@@ -2856,11 +3297,14 @@
       set(list,'--tqq-leading-size',(positioned?gap:base)+reserved)
     }
     const observer=new ResizeObserver(arrange)
-    const titleObserver=new MutationObserver(()=>{
+    const titleObserver=new MutationObserver(records=>{
+      if (records.every(r=>r.type==='attributes' && !r.target.closest('.panel-header__title,.chat-header__title,.chat-header__contact-name'))) return
       scheduleHeading(titlePanel)
       if (list.isConnected) updateFace(list)
     })
-    titleObserver.observe(head,{subtree:true,characterData:true,childList:true})
+    titleObserver.observe(head,{subtree:true,characterData:true,childList:true,attributes:true,
+      attributeFilter:['hidden','aria-hidden','alt','data-emoji','class','style','title','aria-label',
+        'aria-description','aria-describedby','data-tooltip','data-status-desc','data-status-text']})
     function dispose() {
       if (disposed) return
       disposed=true
@@ -2894,20 +3338,17 @@
     return next
   }
 
-  // The editor, send, voice and emoji controls remain QQ's actual nodes.
-  // The only new control expands the native toolbar. It never submits a draft.
+  // Keep QQ's editor, send and emoji controls. Never reuse its recording button.
   const inputs = new WeakMap()
   function nativeTool(node) {
-    if (node.matches('[data-fq-part="send-button"],.send-btn-wrap,.send-button')) return 'send'
-    const inner = node.querySelector('[title],[aria-label],[data-icon],use')
-    for (const el of [node,inner]) {
-      if (!el) continue
-      const names=['title','aria-label','data-icon','data-name','href','xlink:href','class'].map(k=>el.getAttribute(k)||'').join(' ').toLowerCase()
-      if (/语音转|文字转|语音通话|transcri|translate|speech.to.text/.test(names)) return ''
-      if (/表情|(?:^|[\s_#-])(?:emoji|emoticon|smile|face|expression)(?:$|[\s_-])/.test(names)) return 'emoji'
-      if (/语音消息|发语音|录音|(?:^|\s)语音(?:$|\s)|(?:^|[\s_#-])(?:mic|microphone|voice|record)(?:$|[\s_-])/.test(names)) return 'mic'
-      if (/^(?:发送|send)(?:\s|$)/.test(names.trim()) && !/发送文件|发送图片/.test(names)) return 'send'
-    }
+    const inner = node.querySelector('[title],[aria-label],[data-icon],[data-name],use')
+    const names=[node,inner].filter(Boolean).map(el=>['title','aria-label','data-icon','data-name','href','xlink:href','class']
+      .map(k=>el.getAttribute(k)||'').join(' ')).join(' ').toLowerCase()
+    // A generic send-button annotation can also label "发送语音" or "发送文件".
+    if (/语音转|文字转|语音通话|语音电话|转文字|聊天记录|消息记录|发送文件|发送图片|transcri|translate|(?:voice|audio)[-_ ]?call|(?:speech|voice).to.text|(?:chat|message|msg)[-_ ]?(?:record|history)|send[-_ ]?(?:file|image|pic)/.test(names)) return ''
+    if (/语音消息|发(?:送)?语音|录音|(?:^|\s)语音(?:$|\s)|(?:^|[\s_#-])(?:mic|microphone|voice|record)(?:$|[\s_-])/.test(names)) return 'mic'
+    if (/表情|(?:^|[\s_#-])(?:emoji|emoticon|smile|face|expression)(?:$|[\s_-])/.test(names)) return 'emoji'
+    if (node.matches('[data-fq-part="send-button"],.send-btn-wrap,.send-button') || /^(?:发送|send)(?:\s|$)/.test(names.trim())) return 'send'
     return ''
   }
 
@@ -2936,6 +3377,10 @@
       clean(button.textContent) || clean(button.getAttribute('aria-label') || button.title)
     const text=label.replace(/\s/g,'').replace(/^[↑↓⌃⌄]+/,'')
     const count=clean(button.querySelector('.count,.q-badge-num')?.textContent || button.dataset.count)
+    const lastRead=/^(?:回到|返回|跳到)上次(?:阅读|浏览|查看|已读)?(?:的)?(?:位置|消息|处)?$/
+    if (lastRead.test(text) || lastRead.test(clean(button.getAttribute('aria-label') || button.title))) {
+      return {dir:'up',count:badgeNumber(count)}
+    }
     if (/[@＠]/.test(text)) {
       if (!/[@＠](?:了)?(?:我|你|全体成员|全體成員|所有人)/.test(text)) return null
       const before=text.match(/^(?:有)?([\d,]+[+＋]?)(?:条|人|次|个)(?:新?消息)?[@＠]/)
@@ -2952,10 +3397,70 @@
   // the threshold doesn't remeasure the toolbar or write any jump styles.
   const jumpHistory=new Map()
   const jumpFooters=new WeakMap()
+  const bottomThreshold=8*96/2.54 // 8 CSS cm, independent of the chat viewport height.
+  function clearScrollDate(state) {
+    const date=state.date
+    if (!date) return
+    state.date=null
+    date.fade?.cancel()
+    date.node.removeAttribute('data-tqq-day-pinned')
+    date.pill.remove()
+  }
+  // Reuse the history viewport's one frame per scroll. Search only the
+  // cached day boundaries, never the message text or every row rectangle.
+  function scrollDate(state,moving) {
+    if (!moving && !state.date) return
+    const {port,list}=state,dates=lists.get(list)?.dates
+    if (!dates?.length || !port.animate || port.scrollTop<=0 || list.closest('[hidden],[aria-hidden="true"]'))
+      return clearScrollDate(state)
+    const clip=port.getBoundingClientRect()
+    if (clip.width<120 || clip.height<100) return clearScrollDate(state)
+    const edge=clip.top+(parseFloat(port.style.getPropertyValue('--tqq-scroll-start')) || 6)
+    let low=0,high=dates.length,next=Infinity
+    while (low<high) {
+      const mid=(low+high)>>>1
+      const y=dates[mid].node.getBoundingClientRect().top
+      if (y<edge) low=mid+1
+      else { high=mid;next=y }
+    }
+    const current=dates[low-1]
+    if (!current || !current.node.isConnected || next-edge<22) return clearScrollDate(state)
+    let date=state.date
+    if (!date) {
+      const pill=document.createElement('div')
+      pill.setAttribute('aria-hidden','true')
+      date=state.date={pill}
+    }
+    const {pill}=date
+    if (date.node!==current.node) {
+      date.node?.removeAttribute('data-tqq-day-pinned')
+      date.node=current.node
+      mark(current.node,'data-tqq-day-pinned','')
+    }
+    mark(pill,'data-tqq-floating-date',dateTitle(current.day))
+    const left=Math.round(clip.left+clip.width/2),top=Math.round(Math.min(edge,next-30)+4)
+    if (date.left!==left) {date.left=left;pill.style.left=left+'px'}
+    if (date.top!==top) {date.top=top;pill.style.top=top+'px'}
+    if (!pill.isConnected) document.body.append(pill)
+    if (!moving) return
+    if (date.fade?.playState==='running') date.fade.cancel()
+    // Wait for a quiet frame. Continuing to scroll must not restart an
+    // opacity animation on every tick. The natural separator stays in flow.
+    requestAnimationFrame(()=>{
+      if (state.date!==date || state.moving) return
+      if (!date.fade) {
+        date.fade=pill.animate([{opacity:1},{opacity:0}],{delay:2000,duration:180,fill:'forwards'})
+        date.fade.onfinish=()=>{
+          if (state.date===date && date.fade.playState==='finished') clearScrollDate(state)
+        }
+      } else date.fade.play()
+    })
+  }
   function clearHistoryJump(area) {
     const old=jumpHistory.get(area)
     if (!old) return
     jumpHistory.delete(area)
+    clearScrollDate(old)
     old.resize?.disconnect()
     hideDown(old)
     placeJumps()
@@ -2971,12 +3476,16 @@
   function farFromEnd(state,scrolled=false) {
     const {port,list}=state
     const h=port.clientHeight,extent=port.scrollHeight,top=Math.max(0,port.scrollTop)
-    if (!h || !list.childElementCount || extent-h-top<h/2) return false
+    const returning=top>state.top
+    const reversed=returning && !state.returning
+    state.top=top
+    state.returning=returning
+    if (!h || !list.childElementCount || extent-h-top<=bottomThreshold) return false
     // The native virtualizer can leave a stale trailing spacer after a
     // refill. A visible final bubble wins over the old scroll height.
-    const tail=list.lastElementChild
+    const tail=lists.get(list)?.rows?.at(-1)?.el || list.lastElementChild
     if (!tail?.matches(ROW)) return true
-    if (scrolled && state.last===tail && state.extent===extent && state.height===h &&
+    if (scrolled && !reversed && state.last===tail && state.extent===extent && state.height===h &&
         state.offset>top+1) return true
     const box=tail.getBoundingClientRect()
     if (!box.height) { state.last=null; state.extent=extent; state.height=h; return true }
@@ -2993,6 +3502,8 @@
       const list=currentList(area)
       if (!list || !port.contains(list) || !area.contains(port) ||
           (scrolled ? port.scrollHeight<=port.clientHeight : viewportOf(list,area)!==port)) return
+      if (state?.list===list && port.contains(state.port) && state.port.scrollHeight>state.port.clientHeight+2 &&
+          viewportOf(list,area)===state.port) return
       clearHistoryJump(area)
       state={port,list,area,far:false}
       jumpHistory.set(area,state)
@@ -3002,15 +3513,20 @@
         if (list!==port) state.resize.observe(list)
       }
     }
-    if (state.far && scrolled && port.scrollTop>=state.extent-state.height-2 &&
-        port.scrollTop+port.clientHeight>=port.scrollHeight-2) hideDown(state)
+    if (state.far && scrolled && port.scrollTop+port.clientHeight>=port.scrollHeight-bottomThreshold) hideDown(state)
+    // A final geometry check must also invalidate a scroll frame already queued.
+    if (!scrolled) state.last=null
+    if (scrolled) state.moving=true
     if (state.frame) return
     state.frame=true
     requestAnimationFrame(()=>{
       state.frame=false
       if (jumpHistory.get(area)!==state) return
       if (!area.isConnected || !port.contains(state.list)) return clearHistoryJump(area)
+      const moving=state.moving
+      state.moving=false
       const far=farFromEnd(state,scrolled)
+      scrollDate(state,moving)
       if (state.far===far) return
       if (!far) return hideDown(state)
       state.far=true
@@ -3068,12 +3584,14 @@
         const mention=items.find(item=>item.button.dataset.tqqJump==='mention')
         const up=items.find(item=>item.button.dataset.tqqJump==='up')
         const down=items.find(item=>item.button.dataset.tqqJump==='down')
+        // The badge extends 12px above the lower button. Keep 4px clear.
+        const step=(mention?.rect.height || up?.rect.height || 0)+16
         // Only alerts that remain at the end need clearance. The downward
         // action disappears there and must never create its own scroll gap.
         const footer=jumpFooters.get(area)
         if (footer) {
           const count=Number(!!mention)+Number(!!up)
-          const extra=count && lists.get(footer.list)?.outgoing ? 56*count+4 : 0
+          const extra=count && lists.get(footer.list)?.outgoing ? step*count+4 : 0
           if (footer.extra!==extra) offsets.push([footer,extra])
         }
         let chosen=up || (state?.far && down)
@@ -3089,15 +3607,16 @@
         const field=input?.getBoundingClientRect()
         const tool=input?.querySelector('[data-tqq-tool="'+input.dataset.tqqEnd+'"]')?.getBoundingClientRect()
         const right=field?.width ? Math.min(field.right,box.right) : box.right-12
-        const center=tool?.width ? tool.left+tool.width/2 : right-23
-        const x=Math.min(box.right-25,Math.max(box.left+25,center))
+        const radius=(mention || chosen).rect.width/2
+        const center=tool?.width ? tool.left+tool.width/2 : right-radius
+        const x=Math.min(box.right-radius-2,Math.max(box.left+radius+2,center))
         const bottom=Math.min(box.bottom,field?.height ? field.top : box.bottom)-10
         // The mention owns the lower slot. The arrow moves up only while
         // both native actions are available. Leave room for the count.
         for (const item of [mention,chosen]) {
           if (!item) continue
           const {button,rect}=item
-          const shift=mention && item===chosen ? 56 : 0
+          const shift=mention && item===chosen ? step : 0
           const offset=key=>parseFloat(button.style.getPropertyValue('--tqq-jump-'+key)) || 0
           writes.push([button,Math.round(offset('x')+x-rect.left-rect.width/2),Math.round(offset('y')+bottom-rect.bottom-shift)])
         }
@@ -3305,9 +3824,20 @@
     toggle.setAttribute('data-tqq-attach','')
     toggle.title='附件与工具'
     toggle.setAttribute('aria-label',toggle.title)
+    const reserved=document.createElement('button')
+    reserved.type='button'
+    reserved.setAttribute('data-tqq-tool','reserved')
+    reserved.title='插件菜单'
+    reserved.setAttribute('aria-label',reserved.title)
+    reserved.addEventListener('click',event=>{
+      event.stopPropagation()
+      if (!reserved.isConnected || reserved.disabled || shell.dataset.tqqEnd!=='reserved') return
+      reserved.dispatchEvent(new CustomEvent('telegraphium:reserved',{bubbles:true}))
+    })
     function open(show) {
       mark(shell,'data-tqq-tray',show?'open':null)
       toggle.setAttribute('aria-expanded',String(show))
+      reserved.disabled=show
     }
     open(false)
     toggle.addEventListener('click',()=>open(!shell.hasAttribute('data-tqq-tray')))
@@ -3336,6 +3866,13 @@
     function paint() {
       pending=false
       const bar=shell.querySelector('.chat-func-bar')
+      const tools=[],voice=[]
+      for (const item of bar?.querySelectorAll(control) || []) {
+        if (item.querySelector(control)) continue
+        const kind=nativeTool(item)
+        if (kind==='mic') voice.push([item,'data-tqq-voice'])
+        else if (kind && !item.closest('[hidden],[aria-hidden="true"]')) tools.push([item,kind])
+      }
       const editor=shell.querySelector('.ExEditor-qq-msg-editor.ProseMirror') ||
         shell.querySelector('.ProseMirror,.ExEditor-qq-msg-editor,[data-fq-part="editor"][contenteditable]')
       let dock=editor?.parentElement
@@ -3346,25 +3883,26 @@
         const notice=muteNotice(shell)
         open(false)
         toggle.remove()
+        reserved.remove()
         if (notice) {
-          const next=[[shell,'data-tqq-compose','muted'],[notice.child,'data-tqq-mute-label',notice.all?'all':'native'],...backgroundPath(shell)]
+          const next=[[shell,'data-tqq-compose','muted'],[notice.child,'data-tqq-mute-label',notice.all?'all':'native'],...voice,...backgroundPath(shell)]
           if (bar && !notice.child.contains(bar)) next.push([branch(shell,bar),'data-tqq-mute-tools'])
           apply(next)
           footer.bind()
         } else {
           footer.clear()
-          apply([])
+          apply(voice)
         }
         return
       }
       const next=[[shell,'data-tqq-compose','compact'],[dock,'data-tqq-dock'],[editorBox,'data-tqq-field'],
-                  [toolBox,'data-tqq-tools'],[editor,'data-tqq-editor'],...backgroundPath(shell)]
+                  [toolBox,'data-tqq-tools'],[editor,'data-tqq-editor'],...voice,...backgroundPath(shell)]
       if (dock!==shell) {
         for (let p=dock.parentElement;p && p!==shell;p=p.parentElement) next.push([p,'data-tqq-dock-wrap'])
       }
       for (let parent=editor.parentElement;parent!==dock;parent=parent.parentElement) next.push([parent,'data-tqq-editor-wrap'])
       for (const item of dock.children) {
-        if (item!==toolBox && item!==editorBox && item!==toggle && !item.matches('.expression-panel,.sticker-panel,[role="dialog"]')) {
+        if (item!==toolBox && item!==editorBox && item!==toggle && item!==reserved && !item.matches('.expression-panel,.sticker-panel,[role="dialog"]')) {
           next.push([item,'data-tqq-extra'])
         }
       }
@@ -3374,10 +3912,8 @@
       // group into the emoji slot just because its first icon is a smile.
       const kept=new Set([toolBox,bar])
       const found=new Set()
-      for (const item of bar.querySelectorAll(control)) {
-        if (item.querySelector(control) || item.closest('[hidden],[aria-hidden="true"]')) continue
-        const kind=nativeTool(item)
-        if (!kind || found.has(kind)) continue
+      for (const [item,kind] of tools) {
+        if (found.has(kind)) continue
         found.add(kind)
         next.push([item,'data-tqq-tool',kind])
         for(let node=item.parentElement;node && node!==dock;node=node.parentElement) kept.add(node)
@@ -3393,9 +3929,13 @@
         const text=nodes.currentNode
         draft=!!text.length && !text.parentElement.closest('.exeditor-placeholder-container,.placeholder,[aria-hidden="true"],[hidden]')
       }
-      if (!draft) next.push([shell,'data-tqq-empty'])
-      if (found.has('send') && (draft || !found.has('mic'))) next.push([shell,'data-tqq-end','send'])
-      else if (found.has('mic')) next.push([shell,'data-tqq-end','mic'])
+      if (draft) {
+        reserved.remove()
+        if (found.has('send')) next.push([shell,'data-tqq-end','send'])
+      } else {
+        if (reserved.parentElement!==dock) dock.append(reserved)
+        next.push([shell,'data-tqq-empty'],[shell,'data-tqq-end','reserved'])
+      }
       if (found.has('emoji')) next.push([shell,'data-tqq-smile'])
       apply(next)
       footer.bind()
@@ -3407,7 +3947,7 @@
     }
     const changes=new MutationObserver(update)
     changes.observe(shell,{childList:true,subtree:true,characterData:true,attributes:true,
-      attributeFilter:['data-fq-part','hidden','title','aria-label','aria-hidden','contenteditable']})
+      attributeFilter:['data-fq-part','hidden','title','aria-label','aria-hidden','contenteditable','data-icon','data-name','href','xlink:href','class']})
     inputs.set(shell,{changes,update})
     paint()
   }
@@ -3449,15 +3989,16 @@
     thumb.setAttribute('aria-hidden','true')
     thumb.hidden=true
     mark(aside,'data-tqq-overlay-scroll','')
-    let port,frame=0,fade,drag,range,travel,origin
+    let port,frame=0,quiet=0,fade,drag,range,travel,origin
+    // A scroll burst only moves the thumb. Wait for a quiet frame before
+    // starting the fade so continuous scrolling never seeks the animation.
     function disappear() {
+      quiet=0
+      if (frame || drag || thumb.hidden) return
       if (!fade) {
-        fade=thumb.animate([{opacity:1},{opacity:1,offset:.64},{opacity:0}],{duration:520})
+        fade=thumb.animate([{opacity:1},{opacity:0}],{delay:316,duration:187})
         fade.onfinish=()=>{if (!drag && fade.playState==='finished') thumb.hidden=true}
-      } else {
-        fade.currentTime=0
-        if (fade.playState!=='running') fade.play()
-      }
+      } else fade.play()
     }
     function paint() {
       frame=0
@@ -3471,15 +4012,18 @@
       const y=Math.round(origin+4+travel*Math.min(1,Math.max(0,port.scrollTop/range)))
       if (!thumb.isConnected) aside.append(thumb)
       if (thumb.style.height!==size+'px') thumb.style.height=size+'px'
-      thumb.style.transform='translateY('+y+'px)'
-      thumb.hidden=false
-      if (!drag) disappear()
+      const transform='translateY('+y+'px)'
+      if (thumb.style.transform!==transform) thumb.style.transform=transform
+      if (thumb.hidden) thumb.hidden=false
+      if (!drag) quiet=requestAnimationFrame(disappear)
     }
     function scroll(event) {
       const next=event.target
       if (!next.matches?.('.recent-contact .recent-contact-list,.recent-contact .list-toggler') ||
           !document.documentElement.hasAttribute('data-tqq-desktop') || innerWidth<820 || innerHeight<520) return
       if (next!==port) {port=next;origin=null}
+      if (quiet) {cancelAnimationFrame(quiet);quiet=0}
+      if (fade && fade.playState!=='idle') fade.cancel()
       if (!frame) frame=requestAnimationFrame(paint)
     }
     aside.addEventListener('scroll',scroll,{capture:true,passive:true})
@@ -3491,6 +4035,7 @@
       event.preventDefault()
       thumb.setPointerCapture(event.pointerId)
       drag={y:event.clientY,top:port.scrollTop}
+      if (quiet) {cancelAnimationFrame(quiet);quiet=0}
       fade?.cancel()
     })
     thumb.addEventListener('pointermove',event=>{
@@ -3500,6 +4045,7 @@
     return ()=>{
       aside.removeEventListener('scroll',scroll,true)
       if (frame) cancelAnimationFrame(frame)
+      if (quiet) cancelAnimationFrame(quiet)
       fade?.cancel()
       thumb.remove()
       mark(aside,'data-tqq-overlay-scroll',null)
@@ -3540,6 +4086,8 @@
         !rail.querySelector('.sidebar-nav') || typeof ResizeObserver!=='function') return
     const labels=new Map([['消息','所有聊天'],['聊天','所有聊天'],['联系人','联系人'],['空间','空间'],['QQ空间','空间'],['更多','更多']])
     const buttons='.sidebar__nav .nav-item,.sidebar__nav .nav-item-activator'
+    const shortcuts='.func-menu__item_wrap,.func-menu__item,.sidebar__lower :is(.tab-item,button,[role="button"]),.sidebar__menu :is(.tab-item,button,[role="button"])'
+    const hideShortcut=/(?:^|[\s#_-])(?:qq[-_ ]?mail|mail|email|envelope|mobile|mobile[-_ ]?phone|my[-_ ]?phone|phone|(?:qq)?邮箱|邮件|(?:我的)?手机(?:文件助手|管理|传文件)?|手机和电脑互传)(?=$|[\s_，,（(-]|\d)/i
     // QQ can replace a button or turn its accessible label into a count.
     // Match fixed action names only. A badge is not an action label.
     let previous=[]
@@ -3550,6 +4098,13 @@
       if (/^\s*\d+\+?\s*条(?:未读|新)消息\s*$/.test(value)) return '所有聊天'
     }
     function labelButtons() {
+      // Hide the entire shortcut including its unread dot, never by item index.
+      for (const item of rail.querySelectorAll(shortcuts)) {
+        if (item.parentElement.closest(shortcuts)) continue
+        const hidden=[item,...item.querySelectorAll('[aria-label],[title],[data-name],[data-icon],use')].some(el=>
+          ['title','aria-label','data-name','data-icon','href','xlink:href','class'].some(k=>hideShortcut.test(el.getAttribute(k)||'')))
+        mark(item,'data-tqq-hidden-shortcut',hidden?'':null)
+      }
       const items=[]
       for (const el of rail.querySelectorAll(buttons)) {
         if (el.parentElement.closest(buttons)) mark(el,'data-tqq-nav-caption',null)
@@ -3573,7 +4128,7 @@
       if (next.length) previous=next
     }
     const navChanges=new MutationObserver(labelButtons)
-    navChanges.observe(rail,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-label','title']})
+    navChanges.observe(rail,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-label','title','data-icon','data-name','href','xlink:href']})
     labelButtons()
     const html=document.documentElement
     const resize=new ResizeObserver(entries=>{
@@ -3610,6 +4165,7 @@
       for (const node of [aside,top]) mark(node,'data-tqq-profile-open',null)
       resize.disconnect()
       navChanges.disconnect()
+      for (const el of rail.querySelectorAll('[data-tqq-hidden-shortcut]')) el.removeAttribute('data-tqq-hidden-shortcut')
       for (const el of rail.querySelectorAll('[data-tqq-nav-caption]')) mark(el,'data-tqq-nav-caption',null)
       mark(top,'data-tqq-page-name',null)
       mark(rail,'data-tqq-nav-page',null)
@@ -3701,6 +4257,10 @@
     for (const record of records) {
       if (record.type === 'attributes') {
         if (record.attributeName==='hidden' || record.attributeName==='aria-hidden') {
+          if (record.target.hidden || record.target.getAttribute('aria-hidden')==='true') {
+            for (const history of jumpHistory.values())
+              if (history.date && record.target.contains(history.list)) clearScrollDate(history)
+          }
           const area=record.target.closest('.chat-msg-area')
           if (area && (record.target.classList.contains('ml-list') || record.target.getElementsByClassName('ml-list').length)) {
             mountHeader(area)

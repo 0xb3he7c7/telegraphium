@@ -27,8 +27,8 @@
   --tqq-float: rgb(255 255 255 / 94%);
   --tqq-rim: rgb(255 255 255 / 54%);
   --tqq-in: #fff;
-  --tqq-special-bg: #dff5e3;
-  --tqq-special-fg: #24713c;
+  --tqq-special-bg: #f0e5ff;
+  --tqq-special-fg: #7039ad;
   --tqq-out: #e1ffc7;
   --tqq-in-time: #747b80;
   --tqq-out-time: #318238;
@@ -84,8 +84,8 @@
   --tqq-in: #1e2c3b;
   --tqq-chat-ink: #fff;
   --tqq-chat-base: #101820;
-  --tqq-special-fg: #4aad51;
-  --tqq-special-bg: #284641;
+  --tqq-special-fg: #d2acff;
+  --tqq-special-bg: #48325f;
   --tqq-quote-green: #3fa91f;
   --tqq-quote-green-bg: #22393a;
   --tqq-quote-blue-bg: #20364b;
@@ -229,6 +229,7 @@ html[data-tqq-native] body .global-container {
   & :is(.container-sidebar,.container-content > .sidebar) {
     box-shadow: inset -1px 0 var(--tqq-hair) !important;
   }
+  & .container-sidebar.sidebar [data-tqq-hidden-shortcut] { display: none !important; }
 
   & :is(.container-sidebar,.container-content > .sidebar) :is(.sidebar-nav,.sidebar-wrapper,.sidebar__nav,.sidebar__menu),
   & .topbar-content > .topbar-profile,
@@ -663,7 +664,7 @@ html[data-tqq-native] body .global-container {
       box-sizing: border-box !important;
       display: block !important;
       max-width: 100% !important;
-      width: auto !important;
+      width: 100% !important;
       gap: 0 !important;
       opacity: 1 !important;
       &::before { background: none !important; border: 0 !important; box-shadow: none !important; }
@@ -695,7 +696,7 @@ html[data-tqq-native] body .global-container {
       &::before { border: none !important; background: transparent !important; box-shadow:none !important; }
     }
     & :is(.reply-title,[data-fq-part="quote-title"]) {
-      border-radius: 6px 6px 0 0 !important;
+      border-radius: 5px 5px 0 0 !important;
       padding-block-start: 3px !important;
       margin-block-start: var(--tqq-quote-gap,6px) !important;
       height: 19px !important;
@@ -736,7 +737,7 @@ html[data-tqq-native] body .global-container {
         width: 100% !important;
         height: 100% !important;
         border: 0 !important;
-        border-radius: 6px;
+        border-radius: inherit;
         background: transparent !important;
         font-size: 0 !important;
         color: transparent !important;
@@ -750,7 +751,7 @@ html[data-tqq-native] body .global-container {
     }
 
     & :is(.reply-content,[data-fq-part="quote-content"]) {
-      border-radius: 0 0 6px 6px !important;
+      border-radius: 0 0 5px 5px !important;
       padding-block-end: 3px !important;
       margin-block-end: 4px !important;
       &:not(:has(img,video,.pic-element,[data-fq-part="image"])) {
@@ -779,6 +780,21 @@ html[data-tqq-native] body .global-container {
         margin: 2px 6px 0 0 !important;
         overflow: hidden;
         vertical-align: middle;
+      }
+    }
+    /* Clip the fill, stripe and hover target to the same two-line preview.
+       A wrapper which also contains the actual reply must stay unclipped. */
+    & :is(.reply-element,.reply-message__inner,[data-fq-part="quote"]):has(> :is(.reply-title,[data-fq-part="quote-title"]):first-child + :is(.reply-content,[data-fq-part="quote-content"]):last-child) {
+      position: relative;
+      display: flow-root !important;
+      margin-block: var(--tqq-quote-gap,6px) 4px !important;
+      border-radius: 5px !important;
+      overflow: clip !important;
+      background: var(--tqq-reply-fill,color-mix(in srgb, var(--tqq-reference-color) 10%, var(--tqq-bubble,var(--tqq-in)))) !important;
+      & > :is(.reply-title,.reply-content,[data-fq-part="quote-title"],[data-fq-part="quote-content"]) {
+        margin-block: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
       }
     }
   }
@@ -822,10 +838,11 @@ html[data-tqq-native] body .global-container {
     box-shadow: none !important;
   }
 
-  /* A compact native row is safe only for a simple set of children. Native
+  /* The clock layout below already handles classified plain text.
+   * A compact native row is safe only for a simple set of children. Native
    * rows with an action strip, retry, selection or transfer controls keep their
    * existing layout so the virtual scroller still owns every hit target. */
-  .chat-msg-area .message-container:has(> .message-content__wrapper):not([hidden]):not(:has(> :not(.avatar-span, .avatar-native, .message-content__wrapper, .user-name, .only-time))) {
+  .chat-msg-area .message-container:not([data-tqq-text="inline"]):has(> .message-content__wrapper):not([hidden]):not(:has(> :not(.avatar-span, .avatar-native, .message-content__wrapper, .user-name, .only-time))) {
     display: grid;
     grid-template-columns: min-content minmax(0,1fr);
     width: fit-content;
@@ -1105,8 +1122,16 @@ html[data-tqq-native] body .global-container {
 
 /* The field, accessory row and toolbar stay separate in every draft state.
    Only recognisable individual buttons can occupy the two small slots. */
-body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
+body .chat-input-area .chat-func-bar [data-tqq-voice] {
+  display: none !important;
+  pointer-events: none !important;
+}
+body .chat-input-area[data-tqq-compose="compact"]:not([hidden]),
+body .chat-msg-area [data-tqq-jump] {
   --tqq-control-size: 46px;
+  --tqq-control-shadow: inset 0 .5px 0 var(--tqq-shine),0 0 0 .5px var(--tqq-edge),0 2px 6px rgb(7 16 35 / 8%);
+}
+body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
   --tqq-composer-gap: 9px;
   --tqq-end-width: 0px;
   --tqq-end-gap: 0px;
@@ -1242,6 +1267,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
   }
   &[data-tqq-rich] [data-tqq-editor] {
     padding-block: 8px !important;
+    align-content: safe center !important;
     & :is(img,video,.file-element,[data-type="file"]) {
       max-width: 100% !important;
       vertical-align: bottom;
@@ -1276,7 +1302,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     border-radius: 50% !important;
     color: var(--tqq-ink) !important;
     background: var(--tqq-composer) !important;
-    box-shadow: inset 0 .5px 0 var(--tqq-shine),0 0 0 .5px var(--tqq-edge),0 2px 6px rgb(7 16 35 / 8%);
+    box-shadow: var(--tqq-control-shadow);
     cursor: pointer;
     &:hover { color: var(--tqq-accent) !important; }
   }
@@ -1292,14 +1318,14 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     }
     &[aria-expanded="true"] { color: var(--tqq-accent) !important; }
   }
+  &[data-tqq-tray] [data-tqq-tool="reserved"] { display: none !important; }
   &:not([data-tqq-tray]) {
     & [data-tqq-rail] { display: contents !important; }
     & [data-tqq-tools]:not(:has([data-tqq-tool])) { display: none !important; }
     & [data-tqq-rail] > :not([data-tqq-rail],[data-tqq-tool]),
     & [data-tqq-rail]::before, & [data-tqq-rail]::after,
     & [data-tqq-tool][hidden],
-    &:not([data-tqq-end="send"]) [data-tqq-tool="send"],
-    &:not([data-tqq-end="mic"]) [data-tqq-tool="mic"] { display:none !important; }
+    &:not([data-tqq-end="send"]) [data-tqq-tool="send"] { display:none !important; }
     & [data-tqq-tool="emoji"] {
       grid-area: 3 / 4 !important;
       justify-self: end;
@@ -1308,7 +1334,15 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       box-shadow: none;
       background: transparent !important;
     }
-    & [data-tqq-tool="mic"], & [data-tqq-tool="send"] { grid-area: 3 / 6 !important; }
+    & [data-tqq-tool="reserved"], & [data-tqq-tool="send"] { grid-area: 3 / 6 !important; }
+    & [data-tqq-tool="reserved"]::before {
+      content: "";
+      width: 22px;
+      height: 22px;
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Crect x='3' y='3' width='7' height='7' rx='2'/%3E%3Crect x='14' y='3' width='7' height='7' rx='2'/%3E%3Crect x='3' y='14' width='7' height='7' rx='2'/%3E%3Crect x='14' y='14' width='7' height='7' rx='2'/%3E%3C/svg%3E") center/contain no-repeat;
+      pointer-events: none;
+    }
     & [data-tqq-tool="send"]:not(:disabled,[aria-disabled="true"],.is-disabled,.q-button--disabled) {
       color: white !important;
       background: #2481cc !important;
@@ -1358,8 +1392,9 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
 
 }
 @media (max-width:900px) {
+  body .chat-input-area[data-tqq-compose="compact"]:not([hidden]),
+  body .chat-msg-area [data-tqq-jump] { --tqq-control-size:42px; }
   body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
-    --tqq-control-size:42px;
     --tqq-composer-gap:6px;
     margin-inline:8px !important;
   }
@@ -1455,7 +1490,8 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
   }
   /* Keep the idle field clear, including when the caret has focus. Only
      a non-empty draft needs a reading surface behind the typed text. */
-  body .chat-input-area[data-tqq-compose="compact"][data-tqq-empty] {
+  body .chat-input-area[data-tqq-compose="compact"][data-tqq-empty],
+  body .chat-msg-area [data-tqq-jump] {
     --tqq-composer: color-mix(in srgb, var(--tqq-paper) 19%, transparent);
     --tqq-draft-blur: none;
   }
@@ -1464,7 +1500,8 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     --tqq-draft-blur: blur(8px) saturate(125%);
   }
   @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
-    body .chat-input-area[data-tqq-compose="compact"]:is([data-tqq-empty],:not([data-tqq-empty])) {
+    body .chat-input-area[data-tqq-compose="compact"]:is([data-tqq-empty],:not([data-tqq-empty])),
+    body .chat-msg-area [data-tqq-jump] {
       --tqq-composer: var(--tqq-paper);
       --tqq-draft-blur: none;
     }
@@ -1544,6 +1581,11 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     justify-content: start;
     text-align: left !important;
     isolation: isolate;
+    &[data-tqq-text="inline"] {
+      max-width: min(92%, calc(450px + 2 * var(--tqq-inset) + var(--tqq-gutter)));
+      /* Ordinary rows below own their gap. Keep it here for dated rows. */
+      margin-block: 5px;
+    }
     &:not(:has(> :is(.avatar-span,.avatar-native,.message-container__avatar,[data-fq-part="avatar"]))) { --tqq-gutter: 0px; }
 
     &:not(:has(> .user-name)) { --tqq-name-height: 0px; --tqq-body-top: 7px; }
@@ -1639,7 +1681,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       text-align: left !important;
       color: var(--tqq-label) !important;
     }
-    & > .user-name > :is(.text-ellipsis, .nickname, .user-name__text) {
+    & > .user-name > :is(.text-ellipsis, .nickname, .user-name__text):not([data-tqq-badge],[data-tqq-custom],[data-tqq-accent],.group-title,.user-title,[data-fq-part="group-title"],[data-tqq-role-only] *) {
       min-width: 0;
       margin: 0 !important;
       order: 0;
@@ -1698,7 +1740,9 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
       font-size: 14px;
       line-height: 19px !important;
     }
-    & > [data-tqq-clock] > .msg-content-container { padding-inline-end: 7px !important; }
+    &:not([data-tqq-text="inline"],[data-tqq-reply="inline"]) > [data-tqq-clock] > .msg-content-container {
+      padding-inline-end: 7px !important;
+    }
     &:where(:has(> .user-name):not(.message-container--self,.message-container--align-right,[data-fq-direction="out"],[data-tqq-out])) {
       --tqq-body-bottom: 5px;
       --tqq-quote-gap: 4px;
@@ -1735,27 +1779,9 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     }
     & .message-content > .pic-element + .pic-element { margin-inline-start: 3px; }
     & .message-content > .pic-element + .text-element { display: block; }
-    /* In a reply only its last text line reserves clock width. The preview
-       spans the complete inner width, even when it is the widest content. */
     &[data-tqq-reply] {
       --tqq-body-bottom: 5px;
       & > .message-content__wrapper { position: relative !important; }
-    }
-    &[data-tqq-reply="inline"] > .message-content__wrapper[data-tqq-clock] {
-      & > .msg-content-container { padding-inline-end: var(--tqq-inset) !important; }
-      &::after {
-        position: absolute;
-        inset: auto 13px 7px auto;
-        margin: 0 !important;
-      }
-      & [data-tqq-reserve-clock]::after {
-        content: "";
-        display: inline-block;
-        width: 38px;
-        height: 0;
-        vertical-align: baseline;
-        pointer-events: none;
-      }
     }
     & > .message-content__wrapper:has(> .message-tips .reaction-item) {
       display: grid !important;
@@ -1807,9 +1833,45 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     }
   }
 
+  body .chat-msg-area .message-container {
+    /* Resolve the clock against classified text directly. Matching the
+       structural bubble fallback again on every text span is expensive. */
+    &:is([data-tqq-text="inline"],[data-tqq-reply="inline"]) > .message-content__wrapper[data-tqq-clock] {
+      position: relative !important;
+      &::after {
+        position: absolute;
+        inset: auto calc(var(--tqq-inset) + var(--tqq-check-width,0px)) 7px auto;
+        margin: 0 !important;
+      }
+      & > [data-tqq-delivery] {
+        position: absolute;
+        inset: auto var(--tqq-inset) 8px auto;
+        margin: 0 !important;
+      }
+      /* Four tabular digits, colon, 10px gap and optional delivery marks.
+         The spacer wraps naturally if the last line has no room. */
+      & [data-tqq-reserve-clock]::after,
+      &:where([data-tqq-text="inline"] *) .message-content > .text-normal::after,
+      &:where([data-tqq-text="inline"] *) .message-content > .text-element > .text-normal::after {
+        content: "";
+        display: inline-block;
+        font: 400 11px/0 var(--tqq-type);
+        font-variant-numeric: tabular-nums;
+        width: calc(4ch + .36em + 10px + var(--tqq-check-width,0px));
+        height: 0;
+        vertical-align: baseline;
+        pointer-events: none;
+      }
+    }
+    &[data-tqq-text="inline"] .message-content > .text-element,
+    &[data-tqq-text="inline"] .message-content .text-normal {
+      display: inline !important;
+    }
+  }
+
   /* Charge the gap once, at the start of each ordinary message. Leave the
    * virtual scroller's height, transform, scroll position and dividers alone. */
-  body .chat-msg-area .ml-item:has(.message-container > .message-content__wrapper):not(:has(:is(.message__timestamp,[data-fq-part="time-divider"]):not([data-tqq-inline]))) {
+  body .chat-msg-area .ml-item:has(.message-container > .message-content__wrapper):not(:has(:is(.message__timestamp,[data-fq-part="time-divider"]):not([data-tqq-inline],[data-tqq-day-repeat]))) {
     margin-block: 0 !important;
     padding-block: 5px 0 !important;
     &:is([data-fq-run="middle"],[data-fq-run="last"],[data-tqq-run="middle"],[data-tqq-run="last"]) {
@@ -2767,7 +2829,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
 
 /* Only an isolated image. Inspect the message payload, never avatar/inline
  * emoji images. Keep the header for captions, albums, quotes and files. */
-body :is(.chat-msg-area,[data-fq-region="message-list"]) :is(.message-container,[data-fq-region="message-container"]):not([data-tqq-photo]):has(
+body :is(.chat-msg-area,[data-fq-region="message-list"]) :is(.message-container,[data-fq-region="message-container"]):not([data-tqq-photo],[data-tqq-text="inline"]):has(
   > :is(.message-content__wrapper,[data-fq-part="content-wrapper"]) > :is(.msg-content-container,[data-fq-part="bubble"]) > :is(.pic-element,[data-fq-part="image"]):only-child,
   > :is(.message-content__wrapper,[data-fq-part="content-wrapper"]) :is(.message-content,.mix-message__inner,[data-fq-part="content"]) > :is(.pic-element,[data-fq-part="image"]):only-child,
   > .message-content__wrapper .message-content > :only-child > .pic-element:only-child
@@ -2982,8 +3044,55 @@ body .chat-msg-area .message-container > .user-name > :is(.only-time,.message-ti
 
 
 /* Per-message metadata, kept outside QQ's selectable/editable text. */
-body :is(.chat-msg-area,[data-fq-region="message-area"]) :is([data-tqq-inline],[data-tqq-native-clock]) { display: none !important; }
+body :is(.chat-msg-area,[data-fq-region="message-area"]) :is([data-tqq-inline],[data-tqq-native-clock],[data-tqq-day-repeat]) { display: none !important; }
+/* Match the 30px calendar row and use the same glass pill while scrolling.
+   The floating copy is outside the virtual list and cannot take a click. */
+body :is([data-tqq-day],[data-tqq-day-start])::before,
+body > [data-tqq-floating-date] {
+  display: block;
+  box-sizing: border-box;
+  width: fit-content;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: var(--tqq-ink);
+  background: var(--tqq-glass);
+  box-shadow: inset 0 0 0 .5px var(--tqq-rim);
+  backdrop-filter: blur(9px) saturate(135%);
+  font: 500 14px/16px var(--tqq-type);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+body [data-tqq-day-start]::before {
+  content: attr(data-tqq-day-start);
+  margin: 4px auto;
+}
+body [data-tqq-day-pinned]::before { visibility: hidden; }
+body > [data-tqq-floating-date] {
+  position: fixed;
+  z-index: 4;
+  transform: translateX(-50%);
+  &::before { content: attr(data-tqq-floating-date); }
+}
 body :is(.chat-msg-area,[data-fq-region="message-list"]) {
+  /* Leave QQ's original timestamp available for the bubble and row reuse. */
+  & [data-tqq-day] {
+    display: flex !important;
+    justify-content: center !important;
+    align-items: center !important;
+    width: 100% !important;
+    box-sizing: border-box;
+    margin: 0 !important;
+    padding: 4px 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 0 !important;
+    line-height: 0 !important;
+    & > * { display: none !important; }
+    &::before {
+      content: attr(data-tqq-day);
+    }
+  }
   /* The outer sender slot can also be a sibling of .message-container. */
   & [data-tqq-private] :is(.ml-item,.message,.message-native,.message-container,[data-fq-region="message-container"])
     > :is(.avatar,.avatar-span,.avatar-native,.avatar-wrapper,.avatar-container,.message-avatar,.message__avatar,
@@ -3045,6 +3154,7 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     opacity: .84 !important;
   }
   & :not([data-tqq-photo]) > [data-tqq-clock]:has(> [data-tqq-delivery]) {
+    --tqq-check-width: 21px;
     &::after { margin-inline-end: 0; }
     & > [data-tqq-delivery] {
       order: 2;
@@ -3129,7 +3239,7 @@ body .chat-msg-area .message-container > .user-name > .group-member-label:is(.gr
   display: none !important;
 }
 body [data-fq-region="message-container"] > [data-fq-part="group-title"],
-body .chat-msg-area .message-container > .user-name :is(.group-title,.user-title,[data-fq-part="group-title"]),
+body .chat-msg-area .message-container > .user-name :is(.group-title,.user-title,.special-title,.group-special-title,[data-fq-part="group-title"],[data-tqq-badge="title"]:not(:has(.group-title,.user-title,[data-fq-part="group-title"]))),
 body .chat-msg-area .message-container > .user-name:not(:has(.group-title,.user-title,[data-fq-part="group-title"])) > .group-member-label:not([data-tqq-badge="role"]) {
   order: 2;
   display: inline-block;
@@ -3164,9 +3274,27 @@ body .chat-msg-area [data-tqq-role] .message-container > .user-name {
   }
 }
 body .chat-msg-area [data-tqq-role="neutral"] .message-container > .user-name [data-tqq-custom] {
-  background: var(--tqq-special-bg) !important;
-  color: var(--tqq-special-fg) !important;
-  padding: 1px 5px !important;
+  --tqq-label-fg: var(--tqq-special-fg);
+  --tqq-label-bg: var(--tqq-special-bg);
+  --tqq-label-pad: 5px;
+}
+body .chat-msg-area .user-name [data-tqq-accent="owner"] {
+  --tqq-label-fg: var(--tqq-owner-ink);
+  --tqq-label-bg: var(--tqq-owner-bg);
+  --tqq-label-pad: 5px;
+}
+body .chat-msg-area .user-name [data-tqq-accent="admin"] {
+  --tqq-label-fg: var(--tqq-admin-ink);
+  --tqq-label-bg: var(--tqq-admin-bg);
+  --tqq-label-pad: 5px;
+}
+/* Keep native text wrappers from repainting the letters over a tinted badge. */
+body .chat-msg-area [data-tqq-role] .message-container > .user-name
+  :is(.group-title,.user-title,[data-fq-part="group-title"],[data-tqq-custom],[data-tqq-accent],[data-tqq-badge="title"]:not(:has(.group-title,.user-title,[data-fq-part="group-title"])))
+  :is(span,.text-ellipsis,.q-tag__content,.group-member-label__role) {
+  color: inherit !important;
+  -webkit-text-fill-color: currentColor !important;
+  background-color: transparent !important;
 }
 body .chat-msg-area :is([data-tqq-role="owner"],[data-tqq-role="admin"]) .message-container > .user-name
   :is(.group-title,.user-title,[data-fq-part="group-title"],[data-tqq-badge="title"]:not(:has(.group-title,.user-title,[data-fq-part="group-title"]))),
@@ -3179,6 +3307,28 @@ body .chat-msg-area [data-tqq-role-only] .message-container > .user-name > :is(.
 }
 body .chat-msg-area [data-tqq-role] .message-container > .user-name [data-tqq-badge="role"] {
   display: none !important;
+}
+/* A staff member's special title stays intact in QQ and returns on role change. */
+body .chat-msg-area .message-container > .user-name[data-tqq-priority] {
+  & :is(.user-title,.group-title,.special-title,.group-special-title,.group-level,[data-fq-part="group-title"],[data-tqq-badge]),
+  & > .tag-container:not(:has(.nickname,.user-name__text)) { display: none !important; }
+  &::after {
+    content: attr(data-tqq-priority);
+    order: 2;
+    flex: none;
+    margin-inline-start: auto;
+    padding: 1px 5px;
+    border-radius: 10px;
+    font: 400 11.5px/15px var(--tqq-type);
+    color: var(--tqq-admin-ink);
+    -webkit-text-fill-color: currentColor;
+    background: var(--tqq-admin-bg);
+    pointer-events: none;
+  }
+  &[data-tqq-priority="群主"]::after {
+    color: var(--tqq-owner-ink);
+    background: var(--tqq-owner-bg);
+  }
 }
 
 /* Contacts: constrain repeated host markers to their actual surfaces. */
@@ -3582,7 +3732,7 @@ body :is(.chat-msg-area,[data-fq-region="message-list"]) {
     font: 500 13px/17px var(--tqq-type) !important;
     letter-spacing: normal !important;
     text-indent: 0 !important;
-    & > :is(.text-ellipsis,.nickname,.user-name__text):not(.group-member-label,.group-title,.user-title) {
+    & > :is(.text-ellipsis,.nickname,.user-name__text):not(.group-member-label,.group-title,.user-title,[data-tqq-badge],[data-tqq-custom],[data-tqq-accent],[data-fq-part="group-title"],[data-tqq-role-only] *) {
       padding: 0 !important;
       font: inherit !important;
       color: var(--tqq-label) !important;
@@ -4228,9 +4378,9 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
         --tqq-paper: var(--tqq-list);
         --tqq-active: #3d6da1;
         & .recent-contact-item .item__content {
-          &::after { left: 69px !important; }
-          & .item__title .main-info { font: 500 14px/18px var(--tqq-type) !important; }
-          & .item__title .secondary-info { font: 400 11.5px/16px var(--tqq-type) !important; }
+          &::after { left: 70px !important; }
+          & .item__title .main-info { font: 500 14px/17px var(--tqq-type) !important; }
+          & .item__title .secondary-info { font: 400 12px/16px var(--tqq-type) !important; }
           & .item__summary[data-tqq-speaker] {
             &:has([data-tqq-speaker-face],.summary-avatar,.sender-avatar,[data-fq-part="preview-avatar"]),
             &[data-tqq-avatar-state="waiting"] { --tqq-author-inset: 23px; }
@@ -4350,7 +4500,7 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
         min-width: 0;
         padding: 0 12px !important;
         &:has([data-tqq-group-icon],[data-tqq-peer-icon]) { padding-left: 4px !important; }
-        & .chat-header__contact-name:has(> [data-tqq-peer-icon]) {
+        & .chat-header__contact-name:has(> [data-tqq-peer-icon]):not([data-tqq-dm-lines]) {
           display: flex !important;
           align-items: center;
           gap: 8px;
@@ -4377,6 +4527,101 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
   }
 }
 
+
+/* The two text lines occupy the same 32px as the original avatar. QQ
+   keeps the status node, so battery changes and its actions remain live. */
+body .chat-header [data-tqq-dm-lines] {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: 17px 14px;
+  grid-auto-rows: 0;
+  gap: 1px 8px !important;
+  align-content: center !important;
+  align-items: center;
+  min-width: 0 !important;
+  max-width: 100%;
+  text-align: left !important;
+  white-space: nowrap;
+  font: 500 13px/17px var(--tqq-type) !important;
+  &:not(.panel-header__title) {
+    height: 32px !important;
+    padding-block: 0 !important;
+    overflow: hidden !important;
+  }
+  & > :is(.nickname,.contact-name,.text-ellipsis), &::before {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & > :is([data-tqq-dm-status],[data-tqq-dm-detail]), &[data-tqq-dm-note]::after {
+    grid-column: -2 / -1;
+    grid-row: 2;
+    justify-self: start;
+    align-self: center;
+    margin: 0 0 0 var(--tqq-state-inset,0px) !important;
+    min-width: 0;
+    max-width: calc(100% - var(--tqq-state-inset,0px));
+    max-height: 14px;
+    font: 400 11px/14px var(--tqq-type) !important;
+    color: var(--tqq-meta);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  & > [data-tqq-dm-status] :is(img,svg) { max-height: 14px; vertical-align: middle; }
+  &[data-tqq-dm-note]::after {
+    content: attr(data-tqq-dm-note);
+    min-width: 0;
+    pointer-events: none;
+  }
+  /* Leave the real icon clickable. A tooltip or model caption shares
+     the second track and can truncate without moving the action buttons. */
+  &[data-tqq-dm-note]:not([data-tqq-dm-name]), &:has(> [data-tqq-dm-detail]) {
+    & > [data-tqq-dm-status] { max-width: 16px; }
+    &::after, & > [data-tqq-dm-detail] {
+      margin-left: calc(var(--tqq-state-inset,0px) + 20px) !important;
+      max-width: calc(100% - var(--tqq-state-inset,0px) - 20px);
+    }
+  }
+  &[data-tqq-dm-name] {
+    font-size: 0 !important;
+    line-height: 0 !important;
+    &::before {
+      content: attr(data-tqq-dm-name);
+      grid-area: 1 / -2 / 2 / -1;
+      font: 500 13px/17px var(--tqq-type);
+    }
+  }
+}
+@media (min-width: 820px) and (min-height: 520px) {
+  html[data-tqq-desktop] body .chat-header.panel-header .panel-header__title {
+    & [data-tqq-dm-lines]:has(> [data-tqq-peer-icon]) {
+      grid-template-columns: 32px minmax(0,1fr);
+      & > [data-tqq-peer-icon] { grid-area: 1 / 1 / 3 / 2; }
+    }
+    &[data-tqq-dm-lines]:has(> .chat-header__contact-name > [data-tqq-peer-icon]),
+    & .chat-header__title[data-tqq-dm-lines]:has(> .chat-header__contact-name > [data-tqq-peer-icon]) {
+      --tqq-state-inset: 40px;
+    }
+    & .chat-header__title[data-tqq-dm-lines] {
+      width: fit-content !important;
+      justify-content: start !important;
+      & > [data-tqq-dm-status] {
+        justify-self: start !important;
+        max-height: 16px;
+      }
+    }
+  }
+}
+body .chat-header :is(.panel-header__title,.chat-header__title)[data-tqq-dm-lines] > .chat-header__contact-name {
+  grid-area: 1 / 1;
+  height: 17px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  align-items: flex-start !important;
+  overflow: visible !important;
+  font: 500 13px/17px var(--tqq-type) !important;
+}
 
 /* One real hit target for the glyph, caption and unread badge. QQ also
    nests an activator under some of its otherwise identical 70px items. */
@@ -4431,25 +4676,25 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
 body .chat-msg-area [data-tqq-jump] {
   position: fixed !important;
   inset: var(--tqq-jump-y,0px) auto auto var(--tqq-jump-x,0px) !important;
-  width: 40px !important;
-  min-width: 40px !important;
-  max-width: 40px !important;
-  height: 40px !important;
-  min-height: 40px !important;
-  max-height: 40px !important;
+  width: var(--tqq-control-size) !important;
+  min-width: var(--tqq-control-size) !important;
+  max-width: var(--tqq-control-size) !important;
+  height: var(--tqq-control-size) !important;
+  min-height: var(--tqq-control-size) !important;
+  max-height: var(--tqq-control-size) !important;
   box-sizing: border-box !important;
   margin: 0 !important;
   padding: 0 !important;
   border: none !important;
   border-radius: 50% !important;
-  background: var(--tqq-float) !important;
-  box-shadow: inset 0 0 0 1px var(--tqq-hair), inset 0 -1px 1px var(--tqq-rim), 0 2px 6px #07142026 !important;
+  background: var(--tqq-composer) !important;
+  box-shadow: var(--tqq-control-shadow) !important;
   color: var(--tqq-ink) !important;
   font-size: 0 !important;
   line-height: 0 !important;
   overflow: visible !important;
   transform: none !important;
-  transition: background-color 120ms ease !important;
+  transition: color 120ms ease !important;
   z-index: 7 !important;
   cursor: pointer;
   -webkit-app-region: no-drag;
@@ -4468,27 +4713,26 @@ body .chat-msg-area [data-tqq-jump] {
     content: "" !important;
     width: 14px !important;
     height: 14px !important;
-    inset: 10px auto auto 13px !important;
+    inset: 50% auto auto 50% !important;
     background: none !important;
     border: solid currentColor !important;
     border-width: 0 1.4px 1.4px 0 !important;
     border-radius: 0 0 1px 0;
-    transform: rotate(45deg);
+    transform: translate(-50%,calc(-50% - 4.5px)) rotate(45deg);
   }
   &[data-tqq-jump="mention"]::before {
     content: "@" !important;
     inset: 0 !important;
-    width: 40px !important;
-    height: 40px !important;
+    width: 100% !important;
+    height: 100% !important;
     border: 0 !important;
     transform: none !important;
     text-align: center;
-    font: 500 22px/39px var(--tqq-type) !important;
-    color: var(--tqq-ink);
+    font: 500 22px/var(--tqq-control-size) var(--tqq-type) !important;
+    color: inherit;
   }
   &[data-tqq-jump="up"]::before {
-    top: 17px !important;
-    transform: rotate(225deg);
+    transform: translate(-50%,calc(-50% + 4.5px)) rotate(225deg);
   }
   &::after {
     content: attr(data-tqq-unread) !important;
@@ -4508,14 +4752,14 @@ body .chat-msg-area [data-tqq-jump] {
     cursor: pointer;
     pointer-events: auto;
   }
-  &:hover { background: color-mix(in srgb,var(--tqq-paper) 87%,var(--tqq-accent)) !important; }
+  &:hover { color: var(--tqq-accent) !important; }
   &:focus-visible { outline: solid 2px var(--tqq-accent); outline-offset: 2px; }
 }
 
 
 /* A single small face gets an inline clock of its own. Neither the clock
    nor outgoing check marks use the glyph as their positioning surface. */
-body .chat-msg-area .message-container[data-tqq-photo="sticker"][data-tqq-emoji] {
+body .chat-msg-area .message-container[data-tqq-photo][data-tqq-emoji] {
   & > .message-content__wrapper {
     align-items: flex-end !important;
     overflow: visible !important;
@@ -4539,7 +4783,7 @@ body .chat-msg-area .message-container[data-tqq-photo="sticker"][data-tqq-emoji]
       padding: 0 !important;
     }
     & :is(.text-element,.text-normal) { font-size: 36px !important; }
-    & :is(.face-element,.face-element img,.face-element canvas) {
+    &:where(:not([data-tqq-emoji="gif"] *)) :is(.face-element,.face-element img,.face-element canvas) {
       width: 38px !important;
       height: 38px !important;
       max-width: none !important;
@@ -4648,15 +4892,47 @@ body .chat-msg-area .message-container[data-tqq-card] {
   }
 }
 
-/* The video or app card determines the width of the name row, even for long names.
-   The thumbnail stays an ordinary, clickable video with native controls. */
+/* A received file may have native actions next to the wrapper or inside it.
+   The time belongs to the file cell, never to the action strip. */
+body .chat-msg-area .message-container[data-tqq-card="file"] {
+  grid-auto-flow: column !important;
+  grid-auto-columns: max-content;
+  /* Keep auto-placed buttons out of the collapsed private avatar column. */
+  &::before { content: ""; grid-area: 2 / 1; pointer-events: none; }
+  & > * { grid-row: 2; }
+  & > .message-content__wrapper {
+    justify-self: start !important;
+    grid-template: auto / minmax(0,1fr) !important;
+    grid-auto-flow: column !important;
+    grid-auto-columns: max-content;
+    align-items: end;
+    & > :is(.msg-content-container,.normal-file,.file-element) {
+      grid-area: 1 / 1 !important;
+      min-width: 0;
+      max-width: 100% !important;
+      margin-inline: 0 !important;
+    }
+    &[data-tqq-clock]::after {
+      grid-area: 1 / 1 !important;
+      place-self: end end !important;
+      margin: 0 10px 10px 0 !important;
+      z-index: 1;
+    }
+  }
+}
+
+/* Videos and mini-apps omit the sender row like photos. Files keep it. */
 body .chat-msg-area .message-container:is([data-tqq-video][data-tqq-photo="single"],[data-tqq-card]) {
   & > .message-content__wrapper {
     width: fit-content !important;
     max-width: 100% !important;
   }
   & :is(.video-element,.short-video-element,video) { max-width: 100%; }
-  &:not([data-tqq-out],[data-tqq-private] *) {
+  &:not([data-tqq-card="file"]) > :is(.user-name,.message-container__sender-name,[data-fq-part="sender-name"]) {
+    display: none !important;
+  }
+  &[data-tqq-card=""] { grid-template-rows: 0 auto auto !important; }
+  &[data-tqq-card="file"]:not([data-tqq-out],[data-tqq-private] *) {
     grid-template-rows: auto auto auto !important;
     & > .message-content__wrapper { grid-area: 2 / 2 !important; }
     & > .message-tips { grid-area: 3 / 2 !important; }
@@ -4693,7 +4969,7 @@ body .chat-msg-area .message-container:is([data-tqq-video][data-tqq-photo="singl
   }
 }
 body .chat-msg-area .ml-item:is([data-tqq-run="last"],[data-tqq-run="middle"],[data-fq-run="middle"],[data-fq-run="last"])
-  .message-container:is([data-tqq-video][data-tqq-photo="single"],[data-tqq-card]) > .user-name { display: none !important; }
+  .message-container[data-tqq-card] > .user-name { display: none !important; }
 
 body .chat-msg-area :is(.chat-msg-area__tip--top,.chat-msg-area__tip--bottom):has(> [data-tqq-jump]):not(:has(> :not([data-tqq-jump]))) {
   pointer-events: none;
@@ -4968,7 +5244,7 @@ body .two-col-layout__aside .recent-contact .recent-contact-item {
     display: flex !important;
     align-items: center !important;
     box-sizing: border-box !important;
-    padding: 10px 9px !important;
+    padding: 10px !important;
     column-gap: 10px !important;
     transition: none !important;
     & > :is(.item__avatar,.avatar-span,.avatar-native) {
@@ -4988,9 +5264,11 @@ body .two-col-layout__aside .recent-contact .recent-contact-item {
       box-sizing: border-box;
       flex: 1 1 0 !important;
       min-width: 0 !important;
-      height: 50px !important;
+      /* 17px title + 2px separation + 32px preview. The outer row
+         still occupies exactly the avatar's 50px plus its two insets. */
+      height: 51px !important;
       gap: 0 !important;
-      margin: 0 !important;
+      margin: -2px 0 1px !important;
       padding: 0 !important;
       justify-content: flex-start !important;
       transition: none !important;
@@ -4998,10 +5276,10 @@ body .two-col-layout__aside .recent-contact .recent-contact-item {
     & .item__title {
       display: flex;
       align-items: center;
-      height: 18px !important;
+      height: 17px !important;
       gap: 5px;
       min-width: 0;
-      margin: 0 !important;
+      margin: 0 0 2px !important;
       padding: 0 !important;
       & .main-info { min-width: 0; flex: 1 1 auto; }
       & .secondary-info { flex: none; margin-inline-start: auto; }
@@ -5044,7 +5322,7 @@ body .two-col-layout__aside .recent-contact :is(.recent-contact-list,.list-toggl
     display: flex !important;
     box-sizing: border-box !important;
     align-items: flex-start !important;
-    padding: 10px 9px !important;
+    padding: 10px !important;
     column-gap: 10px !important;
     height: 70px !important;
     transition: none !important;
@@ -5065,13 +5343,13 @@ body .two-col-layout__aside .recent-contact :is(.recent-contact-list,.list-toggl
     & > :is(.contact-title,.contact-info) {
       min-width: 0;
       flex: 1 1 auto;
-      margin: 0 !important;
+      margin: -2px 0 2px !important;
       padding: 0 !important;
       height: 50px !important;
     }
     & .contact-title {
       display: block !important;
-      font: 500 14px/18px var(--tqq-type) !important;
+      font: 500 14px/17px var(--tqq-type) !important;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -5087,7 +5365,7 @@ body .two-col-layout__aside .recent-contact :is(.recent-contact-list,.list-toggl
     & :is(.skeleton-avatar,.skeleton__avatar) { width: 50px !important; height: 50px !important; flex: 0 0 50px; border-radius: 50%; }
     &:has(> :is(.skeleton-avatar,.skeleton__avatar)) {
       box-sizing: border-box !important;
-      padding: 10px 9px !important;
+      padding: 10px !important;
       height: 70px !important;
       gap: 10px !important;
     }
@@ -5671,7 +5949,8 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
       background: color-mix(in srgb,var(--tqq-wall-base) 24%,transparent);
       mask-image: linear-gradient(to bottom,transparent,rgb(0 0 0 / 18%) 15px,rgb(0 0 0 / 84%) 44px,#000);
     }
-    & .chat-input-area[data-tqq-compose="compact"][data-tqq-empty] {
+    & .chat-input-area[data-tqq-compose="compact"][data-tqq-empty],
+    & .chat-msg-area [data-tqq-jump] {
       --tqq-composer: color-mix(in srgb,var(--tqq-paper) 72%,transparent);
       --tqq-draft-blur: blur(8px) saturate(125%);
     }
@@ -5693,7 +5972,8 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
       & .container-sidebar.sidebar { background: var(--tqq-rail) !important; backdrop-filter: none !important; }
       & [data-tqq-over-chat]::before, & [data-tqq-conversation][data-tqq-overlay]::after { display: none; }
-      & .chat-input-area[data-tqq-compose="compact"][data-tqq-empty] {
+      & .chat-input-area[data-tqq-compose="compact"][data-tqq-empty],
+      & .chat-msg-area [data-tqq-jump] {
         --tqq-composer: var(--tqq-paper);
         --tqq-draft-blur: none;
       }

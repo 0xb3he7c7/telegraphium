@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const dir = path.resolve(process.argv[2] || path.join(__dirname,'../mac-window'));
 const source = name => fs.readFileSync(path.join(dir,name),'utf8');
 const manifest = JSON.parse(source('package.json'));
-const target = {x:24,y:19};
+const target = {x:19,y:19};
 const windows = new WeakMap();
 function setup(original = null) {
   const sender = Object.assign(new EventEmitter(), {isDestroyed:()=>false,getType:()=>'window'});

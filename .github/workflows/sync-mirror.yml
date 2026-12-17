@@ -1,0 +1,39 @@
+name: Sync private mirror
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: sync-private-mirror
+
+jobs:
+  sync:
+    if: github.repository == '0xb3he7c7/telegraphium'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Mirror branches and tags to forgeQQ-members
+        env:
+          SOURCE_TOKEN: ${{ github.token }}
+          MIRROR_KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          cd "$dir"
+          git init --bare
+          auth=$(printf 'x-access-token:%s' "$SOURCE_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          refs=('refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*')
+          git -c "http.extraHeader=Authorization: Basic $auth" fetch \
+            "https://github.com/$GITHUB_REPOSITORY.git" "${refs[@]}"
+          git show-ref --verify --quiet refs/heads/main
+
+          printf '%s\n' "$MIRROR_KEY" > key
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > known_hosts
+          export GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$dir/known_hosts"
+          git push --atomic --force --prune git@github.com:forgeQQ-members/telegraphium.git "${refs[@]}"

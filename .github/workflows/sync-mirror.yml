@@ -2,22 +2,26 @@ name: Sync private mirror
 
 on:
   push:
+  release:
+    types: [published, edited, released, prereleased, unpublished, deleted]
+  schedule:
+    - cron: '23 */6 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency: sync-private-mirror
+concurrency: sync-private-mirror-${{ github.repository_owner == 'forgeQQ-members' && github.ref || 'source' }}
 
 jobs:
   sync:
     if: github.repository == '0xb3he7c7/telegraphium'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
       - name: Mirror branches and tags to forgeQQ-members
         env:
-          SOURCE_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
           MIRROR_KEY: ${{ secrets.MIRROR_DEPLOY_KEY }}
         run: |
           set -euo pipefail
@@ -26,7 +30,7 @@ jobs:
           trap 'rm -rf "$dir"' EXIT
           cd "$dir"
           git init --bare
-          auth=$(printf 'x-access-token:%s' "$SOURCE_TOKEN" | base64 -w0)
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
           refs=('refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*')
           git -c "http.extraHeader=Authorization: Basic $auth" fetch \
@@ -36,4 +40,28 @@ jobs:
           printf '%s\n' "$MIRROR_KEY" > key
           echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > known_hosts
           export GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$dir/known_hosts"
-          git push --atomic --force --prune git@github.com:forgeQQ-members/telegraphium.git "${refs[@]}"
+          export MIRROR=git@github.com:forgeQQ-members/telegraphium.git
+          git push --atomic --force --prune "$MIRROR" "${refs[@]}" '^refs/heads/mirror-release-sync'
+          if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+            unset MIRROR_KEY auth
+            git show refs/heads/main:.github/mirror_releases.py > mirror.py
+            python3 mirror.py send
+          fi
+
+  releases:
+    if: github.repository == 'forgeQQ-members/telegraphium' && github.event_name == 'push' && github.ref == 'refs/heads/mirror-release-sync'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Apply published releases and verify assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/mirror_releases.py receive
+          # Drop the temporary payload only if this is still the latest delivery.
+          git push --force-with-lease="$GITHUB_REF:$GITHUB_SHA" origin "HEAD^:$GITHUB_REF"

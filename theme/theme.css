@@ -54,7 +54,7 @@
 }
 
 :root:is(.q-theme-tokens-dark, [q-theme="dark"]),
-:root:has(> body:is(.q-theme-tokens-dark, [q-theme="dark"])) {
+:root > body:is(.q-theme-tokens-dark, [q-theme="dark"]) {
   --tqq-accent: #62b4ff;
   --tqq-active: #336a98;
   --tqq-paper: #202933;
@@ -123,7 +123,7 @@
   --tqq-muted-badge: #747e88;
 }
 :root:is(.q-theme-tokens-dark, [q-theme="dark"]),
-:root:has(> body:is(.q-theme-tokens-dark, [q-theme="dark"])) {
+:root > body:is(.q-theme-tokens-dark, [q-theme="dark"]) {
   --tqq-nav-ink: #c2d0dc;
   --tqq-danger: #ff888b;
   --tqq-danger-bg: #5c252e;
@@ -322,7 +322,7 @@ html[data-tqq-native] body .global-container {
     & [data-fq-part="time"] { font-size: 12px; font-variant-numeric: tabular-nums; }
     &:is([data-fq-muted="true"],.is-muted) { --tqq-row-mark: var(--tqq-muted-badge); }
     &[data-fq-unread="true"] [data-fq-part="name"] { font-weight: 650; }
-    &:not(:has(.summary-bubble, .q-badge, .unread-count))[data-fq-unread="true"] [data-fq-part="name"]::before {
+    &:not(:has(.summary-bubble,.q-badge,.q-badge-sub,.q-badge-num,.q-badge-dot,.unread-count))[data-fq-unread="true"] [data-fq-part="name"]::before {
       content: "";
       background-color: var(--tqq-row-mark);
       border-radius: 50%;
@@ -361,7 +361,7 @@ html[data-tqq-native] body .global-container {
      The background gets the material. Title, focus and tools stay sharp. */
   #tqq-header-optics { position: fixed; inset:0 auto auto 0; pointer-events:none; width:0; height:0; }
   @media not (prefers-reduced-transparency: reduce) {
-    body:has(> #tqq-header-optics) {
+    body[data-tqq-optics] {
       --tqq-frost: blur(10.5px) saturate(145%) url("#tqq-header-lens");
     }
   }
@@ -392,7 +392,7 @@ html[data-tqq-native] body .global-container {
     z-index: 5 !important;
   }
   @media not (prefers-reduced-transparency: reduce) {
-    body:has(> #tqq-header-optics) [data-tqq-over-chat] {
+    body[data-tqq-optics] [data-tqq-over-chat] {
       --tqq-frost: blur(7px) saturate(142%) url("#tqq-header-lens");
     }
   }
@@ -1040,17 +1040,17 @@ html[data-tqq-native] body .global-container {
     box-shadow: inset 0 0 0 1px var(--tqq-rim), var(--tqq-surface-shadow) !important;
     &:focus-within { box-shadow: inset 0 0 0 1px var(--tqq-focus),var(--tqq-surface-shadow) !important; }
   }
-  body .aio [data-tqq-input-parent]:has(> .chat-input-area:only-child):not(.chat-msg-area,.message-panel,.two-col-layout__main) {
+  body .aio [data-tqq-input-parent="only"]:not(.chat-msg-area,.message-panel,.two-col-layout__main) {
     height: auto !important;
     min-height: 0 !important;
     flex: 0 0 auto !important;
     background: transparent !important;
   }
-  body :where([data-tqq-input-parent]):has(> .chat-input-area[data-tqq-compose="compact"]) {
+  body :where([data-tqq-input-parent])[data-tqq-input-mode="compact"] {
     --inputAreaHeight: 62px !important;
     --bg_bottom: transparent;
   }
-  body :where([data-tqq-input-parent]):has(> .chat-input-area:not([data-tqq-compose]) .ProseMirror) {
+  body :where([data-tqq-input-parent])[data-tqq-input-mode="native"] {
     --inputAreaHeight: 91px !important;
   }
   body .chat-input-area:not([data-tqq-compose]):has(:is(.ProseMirror,.ExEditor-qq-msg-editor,[data-fq-part="editor"])[contenteditable]:not([contenteditable="false"])):not([hidden],.chat-input-area *) {
@@ -1524,7 +1524,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
   /* One native text bubble, one paint surface. QQ exposes the name, body,
    * optional clock and reactions as siblings. Give all of them explicit
    * tracks so native centering and implicit columns cannot split the bubble. */
-  body .chat-msg-area .message-container:not([data-tqq-photo]):not([hidden]):is([data-tqq-text],[data-tqq-forward],:has(> .message-content__wrapper > .msg-content-container :is(.text-normal:not(:empty),.text-element:not(:empty),.reply-element,.pic-element ~ .pic-element)):not(:has(.normal-file, .forward-msg, .ark-msg-content-container, .mix-message__container--market-face, .rich-ui-app-container, .file-element, [data-fq-part="card"]))) {
+  body .chat-msg-area .message-container:not([data-tqq-photo],[data-tqq-card]):not([hidden]):is([data-tqq-text],[data-tqq-forward],:has(> .message-content__wrapper > .msg-content-container :is(.text-normal:not(:empty),.text-element:not(:empty),.reply-element,.pic-element ~ .pic-element)):not(:has(.normal-file, .forward-msg, .ark-msg-content-container, .mix-message__container--market-face, .rich-ui-app-container, .file-element, [data-fq-part="card"]))) {
     --tqq-inset: 11px;
     --tqq-bubble: var(--tqq-in);
     --tqq-clock: var(--tqq-in-time);
@@ -4097,11 +4097,12 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
     --tqq-panel-stroke: inset 0 0 0 1px var(--tqq-line);
     --tqq-toolbar: rgb(252 254 255 / 80%);
     --tqq-focus-blue: #187eca;
-    &:is(.q-theme-tokens-dark,[q-theme="dark"]), &:has(> body:is(.q-theme-tokens-dark,[q-theme="dark"])) {
+    &:is(.q-theme-tokens-dark,[q-theme="dark"]), & > body:is(.q-theme-tokens-dark,[q-theme="dark"]) {
       --tqq-frame: #101820;
       --tqq-rail: #1e2a36;
       --tqq-list: #18232f;
       --tqq-line: #2c3946;
+      --tqq-panel-stroke: inset 0 0 0 1px var(--tqq-line);
       --tqq-toolbar: rgb(39 51 63 / 89%);
       --tqq-focus-blue: #2ea6ff;
     }
@@ -4576,9 +4577,80 @@ body .chat-msg-area .message-container[data-tqq-photo="sticker"][data-tqq-emoji]
 }
 
 
-/* A lone video determines the width of the name row, even for long names.
+/* A run of small faces must never receive the overlaid photo timestamp. */
+body .chat-msg-area .message-container[data-tqq-photo="sticker"][data-tqq-emoji="sequence"] > .message-content__wrapper {
+  flex-wrap: wrap !important;
+  row-gap: 2px !important;
+  & :is(.msg-content-container,.message-content,.mix-message__inner,.text-element,.text-normal) {
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 28px !important;
+    flex-wrap: wrap !important;
+    white-space: normal !important;
+    font-size: 26px !important;
+    line-height: 1.1 !important;
+  }
+  & :is(.face-element,.face-element img,.face-element canvas) {
+    width: 26px !important;
+    height: 26px !important;
+    flex: none;
+  }
+}
+
+/* Keep the native mini-app intact. The outer grid takes its width from
+   the card, with the shared media name row above and reactions below. */
+body .chat-msg-area .message-container[data-tqq-card] {
+  --tqq-card-slot: 46px;
+  display: grid !important;
+  grid-template: auto auto auto / var(--tqq-card-slot) minmax(0,1fr) !important;
+  width: fit-content !important;
+  max-width: min(92%,610px) !important;
+  gap: 0 !important;
+  align-items: end;
+  &:is([data-tqq-out],[data-tqq-private] *), &:not(:has(> :is(.avatar-span,.avatar-native,.message-container__avatar,[data-fq-part="avatar"]))) {
+    --tqq-card-slot: 0px;
+  }
+  &[data-tqq-out] { margin-inline-start: auto !important; }
+  & > :is(.avatar-span,.avatar-native,.message-container__avatar,[data-fq-part="avatar"]) { grid-area: 1/1/4/2 !important; }
+  & > .message-content__wrapper {
+    grid-area: 2/2 !important;
+    display: grid !important;
+    grid-template: auto auto / minmax(0,1fr) auto auto !important;
+    min-width: 0;
+    padding: 0 !important;
+    margin: 0 !important;
+    & > :is(.msg-content-container,.ark-msg-content-container,.rich-ui-app-container,.rich-ui-app-wrapper,[data-fq-part="card"]) {
+      grid-area: 1/1/2/-1 !important;
+      max-width: 100% !important;
+      min-width: 0;
+    }
+    &[data-tqq-clock]::after {
+      grid-area: 2/2 !important;
+      position: static !important;
+      margin: 3px 3px 0 0 !important;
+    }
+    & > [data-tqq-delivery] { grid-area: 2/3; margin: 3px 1px 1px !important; }
+  }
+  & > .message-tips {
+    grid-area: 3/2 !important;
+    min-width: 0;
+    justify-self: stretch !important;
+    padding: 3px 0 0 !important;
+  }
+  &:has(> [data-tqq-reaction-time]) > [data-tqq-clock]::after { content: none !important; }
+  & > [data-tqq-reaction-time]::after {
+    content: attr(data-tqq-reaction-time);
+    color: var(--tqq-in-time);
+    margin-inline-start: auto;
+    align-self: center;
+    white-space: nowrap;
+    font: 400 11px/14px var(--tqq-type);
+  }
+}
+
+/* The video or app card determines the width of the name row, even for long names.
    The thumbnail stays an ordinary, clickable video with native controls. */
-body .chat-msg-area .message-container[data-tqq-video][data-tqq-photo="single"] {
+body .chat-msg-area .message-container:is([data-tqq-video][data-tqq-photo="single"],[data-tqq-card]) {
   & > .message-content__wrapper {
     width: fit-content !important;
     max-width: 100% !important;
@@ -4621,7 +4693,7 @@ body .chat-msg-area .message-container[data-tqq-video][data-tqq-photo="single"] 
   }
 }
 body .chat-msg-area .ml-item:is([data-tqq-run="last"],[data-tqq-run="middle"],[data-fq-run="middle"],[data-fq-run="last"])
-  .message-container[data-tqq-video][data-tqq-photo="single"] > .user-name { display: none !important; }
+  .message-container:is([data-tqq-video][data-tqq-photo="single"],[data-tqq-card]) > .user-name { display: none !important; }
 
 body .chat-msg-area :is(.chat-msg-area__tip--top,.chat-msg-area__tip--bottom):has(> [data-tqq-jump]):not(:has(> :not([data-tqq-jump]))) {
   pointer-events: none;
@@ -4966,13 +5038,59 @@ body .two-col-layout__aside .recent-contact .recent-contact-item {
   }
 }
 body .two-col-layout__aside .recent-contact :is(.recent-contact-list,.list-toggler) {
+  /* QQ temporarily uses a title and cover instead of item__content during
+     wheel flings. Give both representations the same geometry immediately. */
+  & :is(:has(> .contact-title),:has(> .contact-info > .contact-title)):not(.item__info,.item__title,.contact-info):has(> :is(.avatar,.avatar-native,.avatar-span,.item__avatar,.contact-avatar,.avatar-wrapper,img,[data-fq-part="avatar"])) {
+    display: flex !important;
+    box-sizing: border-box !important;
+    align-items: flex-start !important;
+    padding: 10px 9px !important;
+    column-gap: 10px !important;
+    height: 70px !important;
+    transition: none !important;
+    & > :is(.avatar,.avatar-native,.avatar-span,.item__avatar,.contact-avatar,.avatar-wrapper,img,[data-fq-part="avatar"]) {
+      flex: 0 0 50px !important;
+      margin: 0 !important;
+      &, & :is(.avatar,.avatar-native,img:not(.avatar-pendant,.avatar-decoration)) {
+        width: 50px !important;
+        height: 50px !important;
+        max-width: none !important;
+        max-height: none !important;
+        object-fit: cover;
+        border-radius: 50%;
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+    & > :is(.contact-title,.contact-info) {
+      min-width: 0;
+      flex: 1 1 auto;
+      margin: 0 !important;
+      padding: 0 !important;
+      height: 50px !important;
+    }
+    & .contact-title {
+      display: block !important;
+      font: 500 14px/18px var(--tqq-type) !important;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: none !important;
+    }
+  }
   & :is(.skeleton,.q-skeleton,.skeleton-item,.recent-contact-item--loading,[class*="skeleton-"]) {
     animation: none !important;
     transition: none !important;
     & :is(.skeleton-avatar,.skeleton__avatar,.skeleton-title,.skeleton-text,.skeleton__line,[class*="skeleton__item"]) {
       background: color-mix(in srgb,var(--tqq-meta) 14%,transparent) !important;
     }
-    & :is(.skeleton-avatar,.skeleton__avatar) { width: 50px !important; height: 50px !important; border-radius: 50%; }
+    & :is(.skeleton-avatar,.skeleton__avatar) { width: 50px !important; height: 50px !important; flex: 0 0 50px; border-radius: 50%; }
+    &:has(> :is(.skeleton-avatar,.skeleton__avatar)) {
+      box-sizing: border-box !important;
+      padding: 10px 9px !important;
+      height: 70px !important;
+      gap: 10px !important;
+    }
   }
 }
 
@@ -5099,7 +5217,7 @@ body .two-col-layout__aside .recent-contact :is(.recent-contact-list,.list-toggl
   /* The live search node fills the remaining space. Keep QQ's list mounted
      at its original size so it can return to the same scroll offset. */
   html[data-tqq-native][data-tqq-desktop] body .global-container [data-tqq-window-list] :is(.recent-contact,.contact) {
-    &:has(.main-search > .search-content:not([hidden],[aria-hidden="true"],[style*="display: none"],[style*="display:none"])) {
+    &[data-tqq-search-open] {
       overflow: hidden !important;
       & > :is(.list-toggler,.recent-contact-list,.contact-layout__content-area) { visibility: hidden !important; }
       & :is(.contact-top-bar,.top-bar):has(> .main-search), & > .main-search {
@@ -5438,11 +5556,13 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
 }
 
 
+[data-tqq-scroll-thumb] { display: none; }
+
 /* One wallpaper in window coordinates. The opaque card keeps text legible
    while the rail and the gutters sample the same wallpaper as the chat. */
 @media (min-width: 820px) and (min-height: 520px) {
   html[data-tqq-native][data-tqq-desktop] body .global-container {
-    & .container-content, & .chat-msg-area {
+    & .container-content, & .chat-msg-area, & [data-tqq-window-list]::before {
       background-attachment: fixed !important;
       background-color: var(--tqq-chat-base,var(--tqq-wall-base)) !important;
       background-image: var(--tqq-chat-images,var(--tqq-art,none),var(--tqq-wall)) !important;
@@ -5470,7 +5590,33 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
     /* Different QQ builds scroll either the list toggler or the inner
        q-scroll-view. Round the real view, never clip the scroll owner. */
     & [data-tqq-window-list] {
+      isolation: isolate;
+      position: relative;
+      border-width: 0 !important;
+      overflow: visible !important;
+      background: transparent !important;
+      box-shadow: none !important;
       border-radius: 20px !important;
+      /* Paint the window wallpaper over the native rectangular backing,
+         including the two 8px margins. Neither layer catches events. */
+      &::before, &::after {
+        content: "" !important;
+        position: absolute !important;
+        pointer-events: none !important;
+        box-sizing: border-box;
+      }
+      &::before {
+        z-index: -2;
+        inset: calc(-1 * var(--tqq-rim-gap)) 0 !important;
+        border-radius: 0 !important;
+      }
+      &::after {
+        z-index: -1;
+        inset: 0 !important;
+        border-radius: inherit !important;
+        background: var(--tqq-list) !important;
+        box-shadow: var(--tqq-panel-stroke) !important;
+      }
       & > .recent-contact {
         display: flex;
         flex-direction: column;
@@ -5487,10 +5633,32 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
         overflow-x: hidden !important;
         border-radius: 0 0 19px 19px !important;
       }
+      &[data-tqq-overlay-scroll] .recent-contact :is(.list-toggler,.recent-contact-list) {
+        scrollbar-width: none !important;
+        scrollbar-gutter: auto !important;
+        &::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
+      }
+      & > [data-tqq-scroll-thumb]:not([hidden]) {
+        display: block;
+        position: absolute;
+        z-index: 3;
+        inset: 0 3px auto auto;
+        width: 4px;
+        border-radius: 4px;
+        background: color-mix(in srgb,var(--tqq-meta) 58%,transparent);
+        touch-action: none;
+        user-select: none;
+        -webkit-app-region: no-drag;
+      }
       & .list-toggler > .recent-contact-list:only-child {
         height: 100% !important;
         max-height: 100% !important;
       }
+    }
+    & [data-tqq-window-list][data-tqq-profile-open] .contact-adder-btn,
+    & .topbar-content[data-tqq-profile-open]::before {
+      visibility: hidden !important;
+      pointer-events: none !important;
     }
     & [data-tqq-conversation][data-tqq-overlay]::after {
       content: "";
@@ -5535,7 +5703,7 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
       }
     }
     @media (forced-colors: active), (prefers-contrast: more) {
-      & .container-content, & .chat-msg-area { background: var(--tqq-paper) !important; }
+      & .container-content, & .chat-msg-area, & [data-tqq-window-list]::before { background: var(--tqq-paper) !important; }
     }
   }
 }

@@ -116,6 +116,7 @@
     defs.append(lens)
     root.append(defs)
     document.body.append(root)
+    document.body.setAttribute('data-tqq-optics','')
   }
 
   function sender(box, row, header) {
@@ -289,6 +290,7 @@
   // Collect structural hints in one walk. Avoid a dozen independent queries
   // over each incoming row, and never parse a quoted user's text as metadata.
   const soloEmoji=/^(?:\p{Regional_Indicator}{2}|[0-9#*]\ufe0f?\u20e3|\p{Extended_Pictographic}\ufe0f?\p{Emoji_Modifier}?(?:\u200d\p{Extended_Pictographic}\ufe0f?\p{Emoji_Modifier}?)*)$/u
+  const emojiOnly=/^(?:\p{Regional_Indicator}{2}|[0-9#*]\ufe0f?\u20e3|\p{Extended_Pictographic}\ufe0f?\p{Emoji_Modifier}?(?:\u200d\p{Extended_Pictographic}\ufe0f?\p{Emoji_Modifier}?)*)+$/u
   // Recognize only the native repeat affordance, never a message saying "+1".
   const repeatClass=/(?:^|[\s_-])(?:repeat(?:er)?|add[-_]?(?:one|1)|plus[-_]?(?:one|1))(?:[\s_-]|$)/i
   const repeatLabel=/^(?:[+＋]\s*1|加一|复读(?:消息|这条消息|\s*[+＋]1)?|跟着发|再发一次)$/
@@ -308,6 +310,10 @@
         (button.childElementCount===0 && repeatLabel.test(button.textContent.trim()))) return button
   }
   function rowHints(row) {
+    if (window.ForgeQQThemeMessages?.isPlainTextRow?.(row)) {
+      const text=row.getElementsByClassName('text-normal')[0]?.firstChild
+      if (text?.nodeType===3) return {plain:true,times:[],sticker:text.length<=128 && emojiOnly.test(text.nodeValue.trim())}
+    }
     const hints={times:[]}
     const walker=document.createTreeWalker(row,NodeFilter.SHOW_ELEMENT)
     for (let node=walker.nextNode();node;node=walker.nextNode()) {
@@ -319,9 +325,10 @@
           /(?:^|\s)(?:message__timestamp|unread-divider|unread-marker|message-unread-line)(?:\s|$)/.test(classes))) hints.divider=node
       if (part==='quote-title' || /(?:^|\s)reply-title(?:\s|$)/.test(classes)) hints.quote ||= node
       if (node.tagName==='VIDEO' || part==='video' || /(?:^|\s)(?:video-element|short-video-element|mix-message__container--video)(?:\s|$)/.test(classes)) hints.video=true
+      if (part==='card' || /(?:^|\s)(?:ark-msg-content-container|ark-element|rich-ui-app-container|rich-ui-app-wrapper)(?:\s|$)/.test(classes)) hints.app=true
       if (part==='image' || /(?:^|\s)pic-element(?:\s|$)/.test(classes)) hints.media=true
       if ((part==='text' || node.classList.contains('text-normal')) && node.childNodes.length===1 &&
-          node.firstChild.nodeType===3 && node.firstChild.length<=32 && soloEmoji.test(node.firstChild.nodeValue.trim())) hints.sticker=true
+          node.firstChild.nodeType===3 && node.firstChild.length<=128 && emojiOnly.test(node.firstChild.nodeValue.trim())) hints.sticker=true
       if (part==='sticker' || /(?:^|\s)(?:market-face|market-face-element|face-element|face-element--big|face-element--large|big-face-element|big-emoji|mix-message__container--lottie-face|mix-message__container--market-face|mix-message__container--face)(?:\s|$)/.test(classes)) hints.sticker=true
       if (part==='message-time' || node.tagName==='TIME' ||
           /(?:^|\s)(?:only-time|message-time|msg-time|message__time|message-container__time|timestamp|user-name__time|message__time-info|time)(?:\s|$)/.test(classes) ||
@@ -1034,14 +1041,16 @@
     const plain=!pic && !video && payload &&
       !payload.querySelector('.text-element--at,.reply-element,.reply-message__inner,.normal-file,.file-element,.pic-element,[data-fq-part="quote"],[data-fq-part="card"]')
     const text=plain ? payload.textContent.trim() : ''
-    const glyph=plain && text.length<=32 && soloEmoji.test(text)
+    const glyph=plain && text.length<=128 && emojiOnly.test(text)
+    const faces=plain ? payload.getElementsByClassName('face-element').length : 0
     const sticker=plain && (glyph || (
       (payload.matches('.mix-message__container--market-face,.mix-message__container--lottie-face,.mix-message__container--face') || payload.querySelector(face)) &&
       ![...payload.querySelectorAll('.text-normal,.text-element')].some(node=>!node.closest(face) && node.textContent.trim())))
     const small=sticker && !payload.matches('.mix-message__container--market-face,.mix-message__container--lottie-face') &&
       !payload.querySelector('.market-face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji') &&
-      (glyph || payload.querySelectorAll('.face-element').length===1 || payload.classList.contains('mix-message__container--face'))
-    mark(box,'data-tqq-emoji',small ? '' : null)
+      (glyph || faces || payload.classList.contains('mix-message__container--face'))
+    const sequence=small && (faces>1 || glyph && !soloEmoji.test(text))
+    mark(box,'data-tqq-emoji',sequence?'sequence':small?'':null)
     mark(box,'data-tqq-video',video?'':null)
     mark(box,'data-tqq-photo',pic || video?'single':sticker?'sticker':null)
     const img=pic?.matches('img') ? pic : pic?.querySelector('img')
@@ -1116,7 +1125,7 @@
       else if (c.contains('message-tips') || p==='message-actions') tips=node
       else if (c.contains('avatar-span') || c.contains('avatar-native') || c.contains('message-container__avatar') || p==='avatar') avatar=node
     }
-    const {divider,notice,times,quote,media,sticker,video,repeat}=rowHints(el)
+    const {divider,notice,times,quote,media,sticker,video,repeat,plain,app}=rowHints(el)
     if (previous?.repeat && previous.repeat!==repeat) mark(previous.repeat,'data-tqq-repeat',null)
     if (repeat && box?.contains(repeat)) mark(repeat,'data-tqq-repeat','')
     if (!wrapper && !notice && timeOnly(divider))
@@ -1128,8 +1137,9 @@
       !payload?.classList.contains('container--others') && (box.dataset.fqDirection==='out' || el.dataset.fqDirection==='out'))
     const forward=wrapper.firstElementChild?.classList.contains('forward-msg') ||
       (payload && (payload.classList.contains('forward-msg') || payload.firstElementChild?.classList.contains('forward-msg')))
-    const clip=video && !forward && videoOnly(payload || wrapper)
-    const info={el,box,wrapper,divider,own,payload,name,tips,forward,sticker,repeat,video:clip,pic:media && !forward && !clip ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
+    const card=app && !forward && !quote
+    const clip=video && !forward && !card && videoOnly(payload || wrapper)
+    const info={el,box,wrapper,divider,own,payload,name,tips,forward,sticker,repeat,plain,card,video:clip,pic:media && !forward && !card && !clip ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
     info.stamp=clock(info,previous,state,times)
     if (previous && previous.id===info.id && previous.payload===payload) {
       info.clockChecked=previous.clockChecked
@@ -1267,7 +1277,8 @@
       retryClocks(list,state,info)
       if (info.box) {
         mark(info.box,'data-tqq-forward',info.forward ? '' : null)
-        const text=current && !info.forward && !info.pic && textBubble(info.box,info.wrapper,info.payload)
+        mark(info.box,'data-tqq-card',info.card ? '' : null)
+        const text=current && !info.card && !info.forward && !info.pic && (info.plain || textBubble(info.box,info.wrapper,info.payload))
         mark(info.box,'data-tqq-text',text ? '' : null)
         mark(info.box,'data-tqq-out',info.own ? '' : null)
         mark(info.box,'data-tqq-reply',info.reply || null)
@@ -1294,6 +1305,7 @@
       // when this theme is installed without the newer ForgeQQ view code.
       const attr=event.attributeName
       if (attr==='style' && state.cache.has(node)) continue
+      if (attr && dirty.has(node)) continue
       if (attr && event.oldValue===node.getAttribute(attr)) continue
       if (attr==='data-fq-direction' || attr==='data-fq-send-state') {
         if (attr==='data-fq-send-state' && !node.hasAttribute('data-fq-send-source')) continue
@@ -2526,16 +2538,22 @@
         if (event.type==='childList' && [...event.addedNodes,...event.removedNodes].every(n=>n.hasAttribute?.('data-tqq-speaker-face'))) continue
         const target = event.target.nodeType===1 ? event.target : event.target.parentElement
         if (!target?.isConnected || target.closest('.main-search')) continue
-        const row = target.closest(SESSION)
+        const row=target===list || target.classList.contains('recent-contact-list') ? null : target.closest(SESSION)
         if (row) changed.add(row)
         else if (event.type==='childList') {
           for (const node of event.removedNodes) {
-            if (node.nodeType===1 && !list.contains(node)) { view.reindex=true; break }
+            if (node.nodeType!==1 || list.contains(node)) continue
+            if (node.matches('.main-search,.top-bar,.contact-top-bar')) mark(list,'data-tqq-search-open',null)
+            else view.reindex=true
           }
           for (const node of event.addedNodes) {
             if (node.nodeType!==1 || !node.isConnected) continue
-            if (node.matches(SESSION)) inserted(node)
-            else if (node.childElementCount) node.querySelectorAll(SESSION).forEach(inserted)
+            if (node.classList.contains('recent-contact-item') || node.matches(SESSION)) inserted(node)
+            else if (node.classList.contains('main-search')) watchSearch(node)
+            else if (node.childElementCount) {
+              node.querySelectorAll(SESSION).forEach(inserted)
+              if (target===list || node.matches('.top-bar,.contact-top-bar')) node.querySelectorAll('.main-search').forEach(watchSearch)
+            }
           }
         }
       }
@@ -2950,16 +2968,23 @@
       for (const button of slot.buttons) if (button.dataset.tqqJump==='down') mark(button,'data-tqq-jump-ready',null)
     }
   }
-  function farFromEnd({port,list}) {
-    const h=port.clientHeight
-    if (!h || !list.childElementCount || port.scrollHeight-h-Math.max(0,port.scrollTop)<h/2) return false
+  function farFromEnd(state,scrolled=false) {
+    const {port,list}=state
+    const h=port.clientHeight,extent=port.scrollHeight,top=Math.max(0,port.scrollTop)
+    if (!h || !list.childElementCount || extent-h-top<h/2) return false
     // The native virtualizer can leave a stale trailing spacer after a
     // refill. A visible final bubble wins over the old scroll height.
     const tail=list.lastElementChild
     if (!tail?.matches(ROW)) return true
+    if (scrolled && state.last===tail && state.extent===extent && state.height===h &&
+        state.offset>top+1) return true
     const box=tail.getBoundingClientRect()
-    if (!box.height) return true
+    if (!box.height) { state.last=null; state.extent=extent; state.height=h; return true }
     const clip=port.getBoundingClientRect()
+    state.last=tail
+    state.extent=extent
+    state.height=h
+    state.offset=box.bottom-clip.bottom+top
     return box.bottom>clip.bottom+1 || box.bottom<=clip.top
   }
   function checkDistance(area,port,scrolled=false) {
@@ -2977,14 +3002,15 @@
         if (list!==port) state.resize.observe(list)
       }
     }
-    if (state.far && scrolled && port.scrollTop+port.clientHeight>=port.scrollHeight-2) hideDown(state)
+    if (state.far && scrolled && port.scrollTop>=state.extent-state.height-2 &&
+        port.scrollTop+port.clientHeight>=port.scrollHeight-2) hideDown(state)
     if (state.frame) return
     state.frame=true
     requestAnimationFrame(()=>{
       state.frame=false
       if (jumpHistory.get(area)!==state) return
       if (!area.isConnected || !port.contains(state.list)) return clearHistoryJump(area)
-      const far=farFromEnd(state)
+      const far=farFromEnd(state,scrolled)
       if (state.far===far) return
       if (!far) return hideDown(state)
       state.far=true
@@ -3262,6 +3288,14 @@
     }
   }
 
+  function syncInputParent(shell) {
+    const parent=shell.parentElement
+    if (!parent) return
+    mark(parent,'data-tqq-input-parent',parent.childElementCount===1?'only':'')
+    const mode=shell.dataset.tqqCompose || (shell.querySelector('.ProseMirror') ? 'native' : null)
+    mark(parent,'data-tqq-input-mode',mode)
+  }
+
   function mountComposer(shell) {
     if (inputs.has(shell)) return inputs.get(shell).update()
     let pending=false
@@ -3296,6 +3330,7 @@
       }
       for (const [node,key,value=''] of next) mark(node,key,value)
       marked=next
+      syncInputParent(shell)
     }
     const control='button,[role="button"],.icon-item,.send-button,[data-fq-part="send-button"]'
     function paint() {
@@ -3382,6 +3417,96 @@
   // transcript when the bridge annotated even one incoming subtree.
   // Resize the window chrome only when the native column changes width.
   // Keep QQ's buttons, drag targets and resizable contact list in their DOM.
+  const searches=new WeakMap()
+  function watchSearch(search) {
+    if (searches.has(search)) return
+    const owner=search.closest('.recent-contact,.contact')
+    if (!owner) return
+    let results
+    const flags=new MutationObserver(update)
+    function update() {
+      const next=search.querySelector(':scope > .search-content')
+      if (next!==results) {
+        flags.disconnect()
+        results=next
+        if (results) flags.observe(results,{attributes:true,attributeFilter:['hidden','aria-hidden','style']})
+      }
+      const open=results && !results.hidden && results.getAttribute('aria-hidden')!=='true' && results.style.display!=='none'
+      mark(owner,'data-tqq-search-open',open?'':null)
+    }
+    const observer=new MutationObserver(update)
+    observer.observe(search,{childList:true})
+    searches.set(search,observer)
+    update()
+  }
+
+  // A single out-of-flow thumb follows whichever native view receives
+  // the scroll. QQ keeps ownership of the list, wheel and virtual rows.
+  function inboxThumb(aside) {
+    if (!aside.animate) return ()=>{}
+    const thumb=document.createElement('div')
+    thumb.setAttribute('data-tqq-scroll-thumb','')
+    thumb.setAttribute('aria-hidden','true')
+    thumb.hidden=true
+    mark(aside,'data-tqq-overlay-scroll','')
+    let port,frame=0,fade,drag,range,travel,origin
+    function disappear() {
+      if (!fade) {
+        fade=thumb.animate([{opacity:1},{opacity:1,offset:.64},{opacity:0}],{duration:520})
+        fade.onfinish=()=>{if (!drag && fade.playState==='finished') thumb.hidden=true}
+      } else {
+        fade.currentTime=0
+        if (fade.playState!=='running') fade.play()
+      }
+    }
+    function paint() {
+      frame=0
+      if (!port?.isConnected || !aside.contains(port)) { thumb.hidden=true;return }
+      const h=port.clientHeight,extent=port.scrollHeight
+      range=extent-h
+      if (range<=1 || h<40) {thumb.hidden=true;return}
+      if (thumb.hidden || origin==null) origin=port.getBoundingClientRect().top-aside.getBoundingClientRect().top-aside.clientTop
+      const size=Math.min(h-12,Math.max(30,Math.round((h-12)*h/extent)))
+      travel=h-12-size
+      const y=Math.round(origin+4+travel*Math.min(1,Math.max(0,port.scrollTop/range)))
+      if (!thumb.isConnected) aside.append(thumb)
+      if (thumb.style.height!==size+'px') thumb.style.height=size+'px'
+      thumb.style.transform='translateY('+y+'px)'
+      thumb.hidden=false
+      if (!drag) disappear()
+    }
+    function scroll(event) {
+      const next=event.target
+      if (!next.matches?.('.recent-contact .recent-contact-list,.recent-contact .list-toggler') ||
+          !document.documentElement.hasAttribute('data-tqq-desktop') || innerWidth<820 || innerHeight<520) return
+      if (next!==port) {port=next;origin=null}
+      if (!frame) frame=requestAnimationFrame(paint)
+    }
+    aside.addEventListener('scroll',scroll,{capture:true,passive:true})
+    thumb.addEventListener('wheel',event=>{
+      if (port && !event.ctrlKey && !event.metaKey) port.scrollTop+=event.deltaY
+    },{passive:true})
+    thumb.addEventListener('pointerdown',event=>{
+      if (event.button!==0 || !port || !travel) return
+      event.preventDefault()
+      thumb.setPointerCapture(event.pointerId)
+      drag={y:event.clientY,top:port.scrollTop}
+      fade?.cancel()
+    })
+    thumb.addEventListener('pointermove',event=>{
+      if (drag && travel) port.scrollTop=drag.top+(event.clientY-drag.y)*range/travel
+    })
+    thumb.addEventListener('lostpointercapture',()=>{drag=null;disappear()})
+    return ()=>{
+      aside.removeEventListener('scroll',scroll,true)
+      if (frame) cancelAnimationFrame(frame)
+      fade?.cancel()
+      thumb.remove()
+      mark(aside,'data-tqq-overlay-scroll',null)
+    }
+  }
+
+
   let desktop
   // Focus QQ's own search input. QQ still owns typing, results and Escape.
   document.addEventListener('keydown',event=>{
@@ -3400,16 +3525,18 @@
     const aside=content?.querySelector('.two-col-layout__aside')
     const top=frame?.querySelector('.topbar-content')
     const band=top && branch(frame,top)
+    const profile=top?.querySelector('.topbar-profile')
     const controls=document.querySelector('.window-title-bar--app.window-title-bar--mac.window-title-bar--ghost')
+    aside?.querySelectorAll('.main-search').forEach(watchSearch)
     const page=aside?.querySelector('.recent-contact') ? '聊天' : '联系人'
     if (desktop && desktop.top===top) {
       mark(top,'data-tqq-page-name',page)
       mark(desktop.rail,'data-tqq-nav-page',page)
     }
-    if (desktop && desktop.aside===aside && desktop.top===top && desktop.rail===rail && desktop.controls===controls) return
+    if (desktop && desktop.aside===aside && desktop.top===top && desktop.profile===profile && desktop.rail===rail && desktop.controls===controls) return
     desktop?.dispose()
     desktop=null
-    if (!aside || !band || !controls || band.contains(rail) || !top.querySelector('.topbar-profile') ||
+    if (!aside || !band || !controls || band.contains(rail) || !profile ||
         !rail.querySelector('.sidebar-nav') || typeof ResizeObserver!=='function') return
     const labels=new Map([['消息','所有聊天'],['聊天','所有聊天'],['联系人','联系人'],['空间','空间'],['QQ空间','空间'],['更多','更多']])
     const buttons='.sidebar__nav .nav-item,.sidebar__nav .nav-item-activator'
@@ -3465,7 +3592,22 @@
     mark(aside,'data-tqq-window-list','')
     mark(controls,'data-tqq-window-controls','')
     resize.observe(aside)
-    desktop={rail,aside,top,controls,dispose(){
+    const removeThumb=inboxThumb(aside)
+    const events=['pointerenter','pointerleave','focusin','focusout']
+    let hovered=profile.matches(':hover'), focused=profile.contains(document.activeElement)
+    function profileState(event) {
+      if (event?.type==='pointerenter') hovered=true
+      if (event?.type==='pointerleave') hovered=false
+      if (event?.type==='focusin') focused=true
+      if (event?.type==='focusout') focused=profile.contains(event.relatedTarget)
+      for (const node of [aside,top]) mark(node,'data-tqq-profile-open',hovered || focused ? '' : null)
+    }
+    for (const type of events) profile.addEventListener(type,profileState)
+    profileState()
+    desktop={rail,aside,top,controls,profile,dispose(){
+      removeThumb()
+      for (const type of events) profile.removeEventListener(type,profileState)
+      for (const node of [aside,top]) mark(node,'data-tqq-profile-open',null)
       resize.disconnect()
       navChanges.disconnect()
       for (const el of rail.querySelectorAll('[data-tqq-nav-caption]')) mark(el,'data-tqq-nav-caption',null)
@@ -3508,11 +3650,14 @@
     }
     for (const shell of document.getElementsByClassName('chat-input-area')) {
       if (shell.parentElement) parents.add(shell.parentElement)
+      syncInputParent(shell)
     }
     for (const host of shells) if (!hosts.has(host)) mark(host,'data-tqq-chat-host',null)
     for (const host of hosts) if (!shells.has(host)) mark(host,'data-tqq-chat-host','')
-    for (const parent of inputParents) if (!parents.has(parent)) mark(parent,'data-tqq-input-parent',null)
-    for (const parent of parents) if (!inputParents.has(parent)) mark(parent,'data-tqq-input-parent','')
+    for (const parent of inputParents) if (!parents.has(parent)) {
+      mark(parent,'data-tqq-input-parent',null)
+      mark(parent,'data-tqq-input-mode',null)
+    }
     shells=hosts
     inputParents=parents
   }

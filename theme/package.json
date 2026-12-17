@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.28",
+  "version": "0.4.29",
   "type": "theme",
-  "description": "恢复会话列表滚动和贯穿壁纸，配合 ForgeQQ 展示层保护历史阅读位置。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
+  "description": "优化快速滚动与会话加载，统一圆角背景、表情时间和小程序卡片布局。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

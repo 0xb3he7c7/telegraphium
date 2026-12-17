@@ -1,9 +1,9 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.37",
+  "version": "0.4.40",
   "type": "theme",
-  "description": "兼容原生私聊顶栏中的独立状态按钮，图标和可用的状态描述放在昵称下方。按自然日显示聊天日期。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
+  "description": "表情回应与正文对齐，区分选中和未选颜色，悬停或键盘聚焦时显示添加入口。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,
   "renderer": [
     "display.js"

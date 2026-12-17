@@ -1769,7 +1769,7 @@
     // Snapshot only the tiny displayed avatar, never retain its original row.
     if (source.tile && !source.tile.isConnected) return source.tile
     const original=source.image?.deref()
-    const img=original && (original.getAttribute('src') || original.currentSrc)===source.src ? original : source.tile
+    const img=original && (original.getAttribute('src')===source.src || original.currentSrc===source.src) ? original : source.tile
     if (img && (img===source.tile || (img.complete && img.naturalWidth && img.naturalHeight))) {
       const w=img.naturalWidth || img.width,h=img.naturalHeight || img.height
       const canvas=document.createElement('canvas')
@@ -2468,15 +2468,17 @@
     // Only use a selected row's own group names, never its summary or
     // the first visible image. A timestamp can be the only ellipsis node.
     const active=view.active
-    if (active?.row.isConnected && active.kind!=='dm' && onlyEmoji(title) && active.title!==title) {
-      let matches=false
+    let alias=false
+    if (active?.row.isConnected && active.kind!=='dm' && title && active.title!==title) {
       try {
         boundRecent(active.row,item=>{
           if (chatKind(item.chatType)==='dm') return
-          if ([item.peerName,item.groupName,item.remark].some(n=>comparableTitle(n)===title)) matches=true
+          if ([item.peerName,item.groupName,item.remark].some(n=>typeof n==='string' && comparableTitle(titleKey(n))===title)) alias=true
         })
       } catch { /* Header may arrive before the session record. */ }
-      if (matches) {
+      // A group remark in the sidebar may differ from the header's full
+      // name. Match the selected row without renaming its cached identity.
+      if (alias && !active.title) {
         active.title=title
         if (!active.id) active.group='title:'+title
       }
@@ -2503,7 +2505,7 @@
       }
       if (conflict) continue
       if (matched) byId=byId===undefined ? item : null
-      if (title && titleKey(item.title)===title) byTitle=byTitle===undefined ? item : null
+      if (title && (titleKey(item.title)===title || (alias && item===active))) byTitle=byTitle===undefined ? item : null
     }
     if (byId!==undefined) {
       if (byId) view.current={list,key,title,row:byId.row}
@@ -2539,6 +2541,7 @@
   // Keep QQ's actual title button, menu and text. The extra icon is drawn
   // from the selected conversation's own picture, never the last sender.
   const headings=new WeakMap()
+  let groupLetters
   const peerLines=new WeakMap()
   // Accept only text supplied for this status. Numeric status IDs, device
   // flags, the conversation preview and user signatures are not captions.
@@ -2669,6 +2672,8 @@
     const old=headings.get(panel)
     if (!old) return
     old.icon?.remove()
+    old.fallback?.remove()
+    old.avatarObserver?.disconnect()
     old.count?.removeAttribute('data-tqq-count-inline')
     old.label.removeAttribute('data-tqq-group-name')
     old.label.removeAttribute('data-tqq-members')
@@ -2711,14 +2716,30 @@
     mark(label,'data-tqq-group-name',direct ? null : name)
     mark(label,'data-tqq-members',direct ? null : amount.toLocaleString('en-US')+' 位成员')
     if (count && !label.contains(count)) mark(count,'data-tqq-count-inline','')
-    const src=meta?.row.querySelector('.item__avatar,.item__content > .avatar-span,.item__content > .avatar-native,.item__content > .group-icon,.item__content > [data-fq-part="avatar"]')
-    const image=src && (src.matches('img,canvas') ? src : src.querySelector('img:not(.avatar-pendant,.avatar-decoration),canvas'))
+    const src=meta?.row.querySelector('.item__avatar,.item__content > .avatar,.item__content > .avatar-span,.item__content > .avatar-native,.item__content > .group-icon,.item__content > [data-fq-part="avatar"]')
+    // Watch only the open conversation's avatar. QQ can switch a CSS
+    // background or finish a lazy image after the row's selection event.
+    let avatarObserver=prev?.avatarObserver
+    if (!src || prev?.avatarSource?.deref()!==src || headings.get(panel)!==prev) {
+      avatarObserver?.disconnect()
+      avatarObserver=null
+      if (src) {
+        avatarObserver=new MutationObserver(()=>scheduleHeading(panel))
+        avatarObserver.observe(src,{subtree:true,attributes:true,attributeFilter:['style','src','srcset','hidden']})
+      }
+    }
+    const avatarSource=src ? new WeakRef(src) : null
+    const pictures=src && (src.matches('img,canvas') ? [src] :
+      Array.from(src.querySelectorAll('img:not([hidden],.avatar-pendant,.avatar-decoration),canvas:not([hidden])')))
+    // Lazy avatars can keep a transparent 1px image next to the real one.
+    const image=pictures?.find(pic=>pic.tagName==='CANVAS' ? pic.width>1 && pic.height>1 :
+      pic.complete && pic.naturalWidth>1 && pic.naturalHeight>1)
     const avatar=src && (src.querySelector('.avatar') || src)
-    const url=image?.getAttribute?.('src') || image?.currentSrc ||
-      (avatar && !image && (avatar.style.backgroundImage || getComputedStyle(avatar).backgroundImage))
+    const url=image?.currentSrc || image?.getAttribute?.('src') ||
+      (avatar && !image && (avatar.style.backgroundImage || src.style.backgroundImage || getComputedStyle(avatar).backgroundImage))
     const unchanged=keep && ((url && url===prev.url) || (image && image===prev.canvas?.deref()))
     let icon
-    if (!unchanged && image?.tagName==='CANVAS' && image.width && image.height) {
+    if (!unchanged && image?.tagName==='CANVAS') {
       icon=document.createElement('canvas')
       icon.width=icon.height=64
       try {icon.getContext('2d').drawImage(image,0,0,64,64)} catch {icon=null}
@@ -2730,19 +2751,32 @@
         if (direct) label.prepend(prev.icon)
         else label.append(prev.icon)
       }
-      if (prev.label!==label || prev.count!==count || prev.chat!==chat)
-        headings.set(panel,{...prev,label,count,chat})
+      if (prev.label!==label || prev.count!==count || prev.chat!==chat || prev.avatarObserver!==avatarObserver)
+        headings.set(panel,{...prev,label,count,chat,avatarSource,avatarObserver})
       return
     }
     prev?.icon?.remove()
+    let fallback
     if (icon) {
+      prev?.fallback?.remove()
       icon.setAttribute('aria-hidden','true')
       icon.setAttribute(direct ? 'data-tqq-peer-icon' : 'data-tqq-group-icon','')
       if (direct) label.prepend(icon)
       else label.append(icon)
+    } else if (!direct) {
+      // Preserve the title inset during image decode or list recycling.
+      // An initial never borrows the last sender's or another group's face.
+      fallback=prev?.fallback || document.createElement('span')
+      if (!prev?.fallback || prev.title!==title) {
+        groupLetters ||= new Intl.Segmenter(undefined,{granularity:'grapheme'})
+        mark(fallback,'aria-hidden','true')
+        mark(fallback,'data-tqq-group-initial',groupLetters.segment(name).containing(0).segment)
+      }
+      if (fallback.parentElement!==label) label.append(fallback)
     }
     const canvas=image?.tagName==='CANVAS' ? new WeakRef(image) : null
-    headings.set(panel,{label,count,account,room,chat,group:meta?.group,title,url,icon,canvas,direct})
+    headings.set(panel,{label,count,account,room,chat,group:meta?.group,title,url,icon,canvas,direct,
+      fallback,avatarSource,avatarObserver})
   }
   function scheduleHeading(panel) {
     const view=panel && sessionViews.get(panel)
@@ -2952,7 +2986,8 @@
     reindex()
     scheduleHeading(panel)
     list.addEventListener('load',event=>{
-      if (view.active?.row.contains(event.target) && !event.target.closest('.item__summary')) scheduleHeading(panel)
+      if ((view.active?.row.contains(event.target) || headings.get(panel)?.avatarSource?.deref()?.contains(event.target)) &&
+          !event.target.closest('.item__summary')) scheduleHeading(panel)
     },true)
     new MutationObserver(records=>{
       const changed = new Set()
@@ -3018,7 +3053,7 @@
 
   function paintDirectory(root) {
     const left = root.querySelector('.two-col-layout__aside,.contact,[data-fq-region="contact-list"]')
-    const right = root.querySelector('.two-col-layout__main,.sys-notify,.notification-list')
+    const right = root.querySelector('.two-col-layout__main,.contact-layout__right-area,.sys-notify,.notification-list')
     if (!left || (!root.matches(DIR) && !root.querySelector(DIR)) || root.querySelector('.chat-msg-area .ml-list')) {
       mark(root, 'data-tqq-directory', null)
       return false
@@ -3080,7 +3115,7 @@
       const isFeed = kind || right.matches('.sys-notify,.notification-list') || right.querySelector('.sys-notify,.sys-notify__container,.sys-notify-card,.new-friend,.new-group,[data-fq-region="notification-list"]')
       selected=kind || (isFeed ? selected : null)
       mark(right,'data-tqq-notices',isFeed ? selected || 'notice' : null)
-      const empty = !isFeed && !right.querySelector('.buddy-profile,.group-profile,.contact-profile,[data-fq-region="profile"],button,input,[role="button"]') &&
+      const empty = !isFeed && !right.querySelector('.buddy-profile,.group-profile,.contact-profile,.user-profile,.user-profile-card,[data-fq-region="profile"],button,input,textarea,a[href],[contenteditable],[role="button"],[role="dialog"]') &&
         (!right.childElementCount || right.querySelector('.empty-state,.empty-page,.contact-empty,.contact-placeholder,.q-empty,[data-fq-part="empty"]') || !right.textContent.trim())
       mark(right, 'data-tqq-empty-directory', empty ? '' : null)
       mark(right, 'data-tqq-directory-idle',empty && !right.textContent.trim() && !right.querySelector('[role="progressbar"],.loading,.q-loading') ? '' : null)
@@ -4297,7 +4332,8 @@
         for (const [host,slot] of jumpOwners) if (!host.isConnected) slot.dispose()
       }
       if (record.target.closest?.('.chat-header__contact-name,.chat-header__title')) {
-        if ([...record.addedNodes,...record.removedNodes].every(n=>n.hasAttribute?.('data-tqq-group-icon') || n.hasAttribute?.('data-tqq-peer-icon'))) continue
+        if ([...record.addedNodes,...record.removedNodes].every(n=>n.hasAttribute?.('data-tqq-group-icon') ||
+            n.hasAttribute?.('data-tqq-peer-icon') || n.hasAttribute?.('data-tqq-group-initial'))) continue
         scheduleHeading(panelOf(record.target))
         const view=sessionViews.get(panelOf(record.target))
         if (view?.list) updateFace(view.list)

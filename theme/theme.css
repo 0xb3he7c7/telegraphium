@@ -10,8 +10,9 @@
   --tqq-active: #4c91c7;
   --tqq-paper: #ffffff;
   --tqq-frame: #f3f6f9;
-  --tqq-ink: #131414;
+  --tqq-ink: #000;
   --tqq-meta: #676d73;
+  --tqq-list-meta: #999;
   --tqq-link: #146daf;
   --tqq-hair: rgb(12 36 60 / 9%);
   --tqq-hover: rgb(50 106 162 / 8%);
@@ -29,12 +30,17 @@
   --tqq-in: #fff;
   --tqq-special-bg: #f0e5ff;
   --tqq-special-fg: #7039ad;
-  --tqq-out: #e1ffc7;
-  --tqq-in-time: #747b80;
-  --tqq-out-time: #318238;
+  --tqq-out: #eeffde;
+  --tqq-in-time: #999;
+  --tqq-out-time: #008c08;
+  --tqq-ticks: #49a340;
+  --tqq-react-off: #e1ecf8;
+  --tqq-react-ink: #2381cc;
+  --tqq-react-on: #2381cc;
+  --tqq-react-selected: #fff;
   --tqq-quote: rgb(36 129 204 / 10%);
   --tqq-surface-shadow: 0 1px 4px #0e310f12, 0 0 0 .5px #18342412;
-  --tqq-bubble-shadow: 0 1px 2px #15281021;
+  --tqq-bubble-shadow: none;
   --tqq-wall-base: #88b884;
   --tqq-wall:
     radial-gradient(ellipse at 97% 96%, #dbddbb, transparent 67%),
@@ -68,6 +74,8 @@
   --tqq-name-pink: #f27ca9;
   --tqq-ink: #f4f6f8;
   --tqq-meta: #abbcca;
+  --tqq-list-meta: var(--tqq-meta);
+  --tqq-selected-meta: rgb(255 255 255 / 92%);
   --tqq-link: #8acbff;
   --tqq-hair: rgb(255 255 255 / 10%);
   --tqq-hover: rgb(152 201 247 / 10%);
@@ -92,6 +100,11 @@
   --tqq-out: #3a67a2;
   --tqq-in-time: #b1c3d5;
   --tqq-out-time: #dbedff;
+  --tqq-ticks: var(--tqq-out-time);
+  --tqq-react-off: color-mix(in srgb,var(--tqq-accent) 15%,var(--tqq-in));
+  --tqq-react-ink: var(--tqq-ink);
+  --tqq-react-on: var(--tqq-accent);
+  --tqq-react-selected: #102337;
   --tqq-quote: rgb(152 210 255 / 13%);
   --tqq-surface-shadow: 0 1px 5px #0002, 0 0 0 .5px #0003;
   --tqq-bubble-shadow: none;
@@ -116,7 +129,7 @@
   --tqq-layout-chat-tool-gap: 6px;
   --tqq-layout-chat-tool-wrap: wrap;
   --tqq-layout-group-panel-width: clamp(204px, 23vw, 312px);
-  --tqq-nav-ink: #545b60;
+  --tqq-nav-ink: #40413d;
   --tqq-danger: #bd2828;
   --tqq-danger-bg: #ffe4e3;
   --tqq-tint: color-mix(in srgb, var(--tqq-accent) 11%, transparent);
@@ -164,7 +177,7 @@
   flex: none;
   vertical-align: baseline;
   line-height: 1;
-  color: var(--tqq-out-time);
+  color: var(--tqq-ticks);
 }
 [data-fq-region="message-item"][data-fq-direction="out"] [data-fq-part="send-status"][data-tqq-delivery="sending"],
 [data-fq-region="message-item"][data-fq-direction="out"] [data-fq-part="send-status"][data-tqq-delivery="sent"] {
@@ -309,7 +322,7 @@ html[data-tqq-native] body .global-container {
      all state on the outer row and let its descendants inherit that state. */
   body :is(.recent-contact-item,[data-fq-region="session-item"]):not([data-fq-part]):not([data-fq-region="session-item"] *) {
     --tqq-row-ink: var(--tqq-ink);
-    --tqq-row-meta: var(--tqq-meta);
+    --tqq-row-meta: var(--tqq-list-meta);
     --tqq-row-mark: var(--tqq-accent);
     border-radius: 13px !important;
     background: var(--tqq-paper);
@@ -335,13 +348,11 @@ html[data-tqq-native] body .global-container {
     }
     &:is([data-fq-selected="true"],[aria-selected="true"],.recent-contact-item--selected,.recent-contact-item--active,.active) {
       --tqq-row-ink: white;
-      --tqq-row-meta: rgb(255 255 255 / 92%);
+      --tqq-row-meta: var(--tqq-selected-meta,#fff);
       --tqq-row-mark: white;
       --text_primary: white;
       --text_secondary: var(--tqq-row-meta);
-      background: var(--tqq-active) !important;
       color: white !important;
-      & .item__content, & .item__content::before { background: var(--tqq-active) !important; }
       & :is(.main-info,.main-info .text-ellipsis,.item__title,[data-fq-part="name"]) { color: white !important; }
     }
   }
@@ -972,7 +983,7 @@ html[data-tqq-native] body .global-container {
     color: var(--tqq-row-meta,var(--tqq-meta)) !important;
   }
   body .recent-contact .recent-contact-item:is(.recent-contact-item--selected,.recent-contact-item--active,[data-fq-selected="true"]) {
-    --tqq-row-meta: rgb(255 255 255 / 92%);
+    --tqq-row-meta: var(--tqq-selected-meta,#fff);
     --text_primary: #fff;
   }
   body .recent-contact :is(.search-content:not(.main-search > .search-content), .contact-top-bar .q-input) {
@@ -1549,7 +1560,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
      No nickname, avatar, message text or common direction is an identity key.
      Untagged rows are rendered as individual messages. */
   body :is(.chat-msg-area,[data-fq-region="message-list"]) {
-    --tqq-ink: var(--tqq-chat-ink,#131414);
+    --tqq-ink: var(--tqq-chat-ink,#000);
     --tqq-label: #246cab;
     --tqq-run-gap: 4px;
   }
@@ -1958,26 +1969,29 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     body .chat-msg-area [data-fq-direction="in"].message-container > .user-name :is(.group-title,.user-title,[data-fq-part="group-title"]) { max-width: 86px; }
   }
 
-  /* Style the native buttons; keep their own counter, click target, selected
-   * state, and the add-reaction control. Never synthesize an emoji or a count. */
+  /* Style the native buttons; QQ owns the emoji, count, selection and menu.
+     Telegram's full reaction uses a 16px icon, 5px gaps and 10px end insets. */
   body .chat-msg-area .message-container .message-tips:has(:is(.reaction-item-bg,.reaction-item,.more-reaction-item)) {
     position: relative !important;
     inset: auto !important;
     display: flex !important;
-    flex-wrap: wrap;
+    flex-wrap: wrap !important;
     align-items: center;
     justify-content: flex-start !important;
-    gap: 4px !important;
+    gap: 5px !important;
     max-width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    padding: 3px var(--tqq-inset,11px) 6px !important;
+    padding: 5px var(--tqq-inset,11px) 8px !important;
     margin: 0 !important;
     text-align: start;
+    overflow: visible !important;
+    &::after { flex: none; white-space: nowrap; }
   }
+  /* Remove only the layout wrappers that add QQ's second indent. */
   body .chat-msg-area .message-container .message-tips :is(.reaction-list,.reaction-items,.emoji-reactions,.reaction-list-container,.reaction-container) {
     display: flex !important;
-    gap: 4px !important;
+    gap: 5px !important;
     justify-content: flex-start !important;
     align-items: center;
     flex-wrap: wrap;
@@ -1987,69 +2001,120 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     padding: 0 !important;
     position: static !important;
     transform: none !important;
+    overflow: visible !important;
   }
-  /* QQ may put another offset wrapper around the native reaction buttons.
-     Flatten only that non-interactive layout wrapper, keeping button targets. */
   body .chat-msg-area .message-container .message-tips
-    :is(.reaction-list,.reaction-items,.emoji-reactions):has(> .reaction-item):not(button,[role="button"],[tabindex]) {
+    :is(div,span,ul,li):has(> :is(.reaction-item,.more-reaction-item)):not(.reaction-item,.reaction-item-bg,button,[role="button"],[tabindex]) {
     display: contents !important;
   }
-  body .chat-msg-area .message-container .message-tips :is(.reaction-item,.more-reaction-item) {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    gap: 4px !important;
-    color: var(--tqq-accent) !important;
-    font: 550 12.5px/18px var(--tqq-type);
-    font-variant-numeric: tabular-nums;
-    box-sizing: border-box;
-    min-height: 22px !important;
-    height: auto;
-    border: 0 !important;
-    margin: 0 !important;
-    padding: 2px 7px !important;
-    border-radius: 999px !important;
-    background: color-mix(in srgb, var(--tqq-accent) 14%, var(--tqq-in)) !important;
-    cursor: pointer;
+  body .chat-msg-area .message-container:is([data-tqq-out],.message-container--self,[data-fq-direction="out"]):not([data-tqq-photo]) .message-tips {
+    --tqq-react-off: color-mix(in srgb,var(--tqq-out-time) 15%,var(--tqq-out));
+    --tqq-react-ink: var(--tqq-out-time);
+    --tqq-react-on: var(--tqq-out-time);
+    --tqq-react-selected: var(--tqq-out);
   }
-  body .chat-msg-area .message-tips .reaction-item > :is(.reaction-item-bg,.reaction-item-content,.reaction-item__content) {
-    padding: 0 !important;
+  body .chat-msg-area .message-container .message-tips :is(.reaction-item,.more-reaction-item),
+  body .chat-msg-area .message-container .message-tips .reaction-item-bg:not(.reaction-item *,.more-reaction-item *) {
+    --tqq-chip-ink: var(--tqq-react-ink);
+    --tqq-chip-fill: var(--tqq-react-off);
+    --text_primary: var(--tqq-chip-ink);
+    --text_secondary: var(--tqq-chip-ink);
+    display: inline-flex !important;
+    flex: none !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    width: fit-content !important;
+    height: 26px !important;
+    min-height: 26px !important;
     margin: 0 !important;
-  }
-  body .chat-msg-area .message-tips .reaction-item-bg {
+    padding: 5px 10px !important;
     border: 0 !important;
+    border-radius: 13px !important;
     box-shadow: none !important;
-    border-radius: 999px !important;
-    color: var(--tqq-accent) !important;
-    background-color: color-mix(in srgb, var(--tqq-accent) 14%, var(--tqq-in)) !important;
+    background: var(--tqq-chip-fill) !important;
+    color: var(--tqq-chip-ink) !important;
+    -webkit-text-fill-color: currentColor !important;
+    font: 400 13px/16px var(--tqq-type) !important;
+    -webkit-font-smoothing: antialiased;
+    white-space: nowrap;
+    cursor: pointer;
+    &:focus-visible { outline: 2px solid var(--tqq-accent); outline-offset: 2px; }
   }
-  body .chat-msg-area .message-container .message-tips :is(
-   .reaction-item-bg--clicked,
-   .reaction-item:has(.reaction-item-bg--clicked),
-   .reaction-item[aria-pressed="true"],
-   .reaction-item[aria-pressed="true"] .reaction-item-bg
-  ) {
-    border-radius: 999px !important;
-    background-color: #2481cc !important;
-    color: #fff !important;
+  body .chat-msg-area .message-container .message-tips .reaction-item,
+  body .chat-msg-area .message-container .message-tips .reaction-item-bg:not(.reaction-item *,.more-reaction-item *) {
+    position: relative !important;
+    inset: auto !important;
+    &:is([aria-pressed="true"],.reaction-item--clicked,.reaction-item--selected,.reaction-item-bg--clicked),
+    &:has(.reaction-item-bg--clicked,[aria-pressed="true"]) {
+      --tqq-chip-fill: var(--tqq-react-on);
+      --tqq-chip-ink: var(--tqq-react-selected);
+    }
+    /* Only the outer button paints the pill. Clear nested plates and force
+       native count nodes to use the chip's ink, including WebKit text fill. */
+    & :is(.reaction-item-bg,.reaction-item-content,.reaction-item__content) {
+      padding: 0 !important;
+      margin: 0 !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      background: transparent !important;
+      gap: 5px !important;
+    }
+    & :is(.reaction-item-content,.reaction-item__content,.reaction-item-bg:has(> *)) {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      position: static !important;
+      min-width: 0 !important;
+      width: auto !important;
+      height: 16px !important;
+    }
+    & :is(span,div,b,em,[class*="count"],[class*="num"]) {
+      color: var(--tqq-chip-ink) !important;
+      -webkit-text-fill-color: currentColor !important;
+      font: 400 13px/16px var(--tqq-type) !important;
+      font-variant-numeric: proportional-nums !important;
+      text-shadow: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    & :is(img,canvas,.reaction-emoji,.reaction-item-emoji,.reaction-item__emoji,.emoji,.q-emoji),
+    & span:not(.reaction-item-bg):has(+ :is(.reaction-count,.reaction-item-count,.reaction-item__count)) {
+      display: inline-flex !important;
+      align-items: center;
+      /* The macOS emoji advance includes trailing space. Align the glyph
+         to the start of its 16px slot instead of centering the advance. */
+      justify-content: flex-start;
+      font: 400 16px/16px var(--tqq-type) !important;
+      flex: none !important;
+      width: 16px !important;
+      height: 16px !important;
+      object-fit: contain;
+      vertical-align: middle;
+      margin: 0 !important;
+    }
   }
-  body .chat-msg-area .message-tips .reaction-item :is(.reaction-count,.reaction-item-count,.reaction-item__count) {
-    color: inherit !important;
-    font-size: 12px;
-    line-height: 18px;
-    font-weight: 550;
-  }
+  /* The native add button sits just outside the bubble on pointing devices.
+     It never displaces a count or clock when it becomes visible. */
   body .chat-msg-area .message-container .message-tips .more-reaction-item {
-    width: 22px !important;
-    height: 22px !important;
+    width: 26px !important;
     padding: 0 !important;
   }
-  body .chat-msg-area .message-tips .reaction-item:hover,
-  body .chat-msg-area .message-tips .more-reaction-item:hover { filter: brightness(1.08); }
-  @media (hover:hover) {
-    body .chat-msg-area .message-tips:not(:hover):not(:focus-within) .more-reaction-item:not([aria-expanded="true"]) {
-      opacity: 0;
+  @media (hover: hover) and (pointer: fine) {
+    body .chat-msg-area .message-container .message-tips:has(.reaction-item,.reaction-item-bg) .more-reaction-item {
+      position: absolute !important;
+      inset: auto auto 8px 100% !important;
+      z-index: 2;
+      &:not([aria-expanded="true"]) { opacity: 0 !important; pointer-events: none !important; }
+    }
+    body .chat-msg-area .message-container:is([data-tqq-out],.message-container--self,[data-fq-direction="out"]) .message-tips:has(.reaction-item,.reaction-item-bg) .more-reaction-item {
+      inset: auto 100% 8px auto !important;
+    }
+    body .chat-msg-area .message-container .message-tips:has(.reaction-item,.reaction-item-bg):is(:hover,:has(:focus-visible)) .more-reaction-item {
+      opacity: 1 !important;
+      pointer-events: auto !important;
     }
   }
 
@@ -2161,7 +2226,6 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     text-align: center;
     padding: 8px 5px;
   }
-  [data-fq-region="nav-item"]:hover,
   [data-fq-region="nav-item"]:is([aria-selected="true"], [aria-current="page"], [data-fq-selected="true"]) {
     color: var(--tqq-accent);
     background-color: var(--tqq-tint);
@@ -2187,7 +2251,6 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     --tqq-row-mark: white;
     --text_primary: white;
     --text_secondary: rgb(255 255 255 / 92%);
-    background: var(--tqq-active) !important;
   }
   [data-fq-region="session-item"] [data-fq-part="name"] {
     font-size: 14.5px;
@@ -2583,8 +2646,7 @@ body .chat-input-area[data-tqq-compose="compact"]:not([hidden]) {
     padding: 12px 14px;
     overflow-wrap: anywhere;
   }
-  [data-fq-region="contact-item"]:hover,
-  [data-fq-region="nav-item"]:hover { background-color: var(--tqq-hover); }
+  [data-fq-region="contact-item"]:hover { background-color: var(--tqq-hover); }
   [data-fq-region="contact-item"][data-fq-selected="true"] {
     background-color: var(--tqq-tint);
   }
@@ -3603,6 +3665,9 @@ body [data-tqq-directory] {
    of the preview, beside any unread badge, never next to the timestamp. */
 body :is(.recent-contact,[data-fq-region="session-list"]) {
   font-family: var(--tqq-type) !important;
+  /* Match the grayscale antialiasing used for the conversation text.
+     Keep the native Medium title and Regular summary weights. */
+  -webkit-font-smoothing: antialiased;
   & :is(.rc-pin-list,.recent-contact-item--top,[data-fq-pinned="true"]):not([data-fq-part]) {
     --tqq-pin-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M10.2 1.5q.8-.8 1.6 0l2.7 2.7q.8.8 0 1.6l-1.3.7-2.6 2.7.25 2.2q.05 1-.95.5L7.3 10l-5.5 4.2L6 8.7 4.1 6.1q-.5-1 .5-.95l2.2.25 2.7-2.6Z'/%3E%3C/svg%3E");
   }
@@ -3812,14 +3877,14 @@ body .chat-header [data-tqq-group-name] {
   font-size: 0 !important;
   line-height: 0 !important;
   white-space: nowrap;
-  & > :not([data-tqq-group-icon]) {
+  & > :not([data-tqq-group-icon],[data-tqq-group-initial]) {
     position: absolute !important;
     clip-path: inset(50%) !important;
     width: 1px !important;
     height: 1px !important;
     overflow: hidden !important;
   }
-  & > [data-tqq-group-icon] {
+  & > :is([data-tqq-group-icon],[data-tqq-group-initial]) {
     grid-area: 1/1/3/2;
     align-self: center;
     display: block !important;
@@ -3830,6 +3895,13 @@ body .chat-header [data-tqq-group-name] {
     background-position: center;
     margin-inline-end: 8px;
     pointer-events: none;
+  }
+  & > [data-tqq-group-initial] {
+    background: linear-gradient(145deg,#64bfe7,#357acb);
+    color: white;
+    text-align: center;
+    font: 500 15px/32px var(--tqq-type) !important;
+    &::before { content: attr(data-tqq-group-initial); }
   }
   &::before, &::after {
     display: block !important;
@@ -3853,6 +3925,45 @@ body .chat-header [data-tqq-group-name] {
     grid-area: 2/2;
     color: var(--tqq-meta);
     font: 400 11.5px/15px var(--tqq-type) !important;
+  }
+}
+
+/* ChatListRowHighlight uses a 64pt plate in a 70pt row. Keep the 14pt
+   continuous corners from macOS RoundedRectangle at their native size.
+   Two identical end masks overlap the solid centre as the list resizes. */
+body :is(.recent-contact-item,[data-fq-region="session-item"]):not([data-fq-part]):not([data-fq-region="session-item"] *):is(
+  [data-fq-selected="true"],[aria-selected="true"],.recent-contact-item--selected,.recent-contact-item--active,.active) {
+  --tqq-selection-fill: var(--tqq-active);
+  --tqq-selection-cap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M64,32 L64,42.5987 C64,48.7611 64,51.8423 62.9512,55.1591 C61.6332,58.7805 58.7805,61.6332 55.1591,62.9512 C51.8423,64 48.7611,64 42.5987,64 L21.4013,64 C15.2389,64 12.1577,64 8.84092,62.9512 C5.21954,61.6332 2.36684,58.7805 1.04876,55.1591 C0,51.8423 0,48.7611 0,42.5987 L0,21.4013 C0,15.2389 0,12.1577 1.04876,8.84092 C2.36684,5.21954 5.21954,2.36684 8.84092,1.04876 C12.1577,0 15.2389,0 21.4013,0 L42.5987,0 C48.7611,0 51.8423,0 55.1591,1.04876 C58.7805,2.36684 61.6332,5.21954 62.9512,8.84092 C64,12.1577 64,15.2389 64,21.4013 Z'/%3E%3C/svg%3E");
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  & .item__content, &:not(:has(.item__content)) {
+    position: relative;
+    isolation: isolate;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    &::before {
+      content: "" !important;
+      position: absolute !important;
+      inset: 3px 4px 3px 3px !important;
+      width: auto !important;
+      height: auto !important;
+      margin: auto 0 !important;
+      max-height: 64px;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      pointer-events: none !important;
+      z-index: -1 !important;
+      opacity: 1 !important;
+      background: var(--tqq-selection-fill) !important;
+      mask-image: var(--tqq-selection-cap), linear-gradient(black,black), var(--tqq-selection-cap);
+      mask-size: 64px 100%, calc(100% - 44px) 100%, 64px 100%;
+      mask-position: left center, center, right center;
+      mask-repeat: no-repeat;
+    }
   }
 }
 
@@ -4051,11 +4162,6 @@ html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .t
   :is(.secondary-info, .summary-main) {
   color: var(--tqq-meta);
 }
-html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .two-col-layout__aside .recent-contact-item--selected .item__content,
-html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .two-col-layout__aside .recent-contact-item--selected .item__content::before {
-  background: var(--tqq-active) !important;
-  color: white !important;
-}
 html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .two-col-layout__aside .recent-contact-item--selected .item__content
   :is(.main-info, .secondary-info, .summary-main, .summary-bubble .q-icon) {
   color: white !important;
@@ -4145,14 +4251,6 @@ html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .c
   border-radius: 5px;
 }
 
-html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .chat-msg-area .message-tips .reaction-item-bg {
-  border-radius: 999px !important;
-  background-color: color-mix(in srgb, var(--tqq-in) 85%, var(--tqq-accent)) !important;
-}
-html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .chat-msg-area .message-tips .reaction-item-bg--clicked {
-  background-color: var(--tqq-accent) !important;
-  color: white !important;
-}
 html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .chat-msg-area :is(.text-normal, .text-element)::selection,
 html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .chat-input-area .ExEditor-qq-msg-editor.ProseMirror::selection,
 html:not([data-tqq-native],[data-tqq-flat]) body:not([data-fq-theme-runtime]) .chat-input-area .ExEditor-qq-msg-editor.ProseMirror *::selection {
@@ -4241,12 +4339,12 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
     --tqq-rail-width: 82px;
     --tqq-list-left: calc(var(--tqq-rail-width) + 2 * var(--tqq-rim-gap));
     --tqq-frame: #edf2f6;
-    --tqq-rail: #f8fafc;
+    --tqq-rail: #fffff4;
     --tqq-list: #fff;
     --tqq-line: #dce4ec;
     --tqq-panel-stroke: inset 0 0 0 1px var(--tqq-line);
     --tqq-toolbar: rgb(252 254 255 / 80%);
-    --tqq-focus-blue: #187eca;
+    --tqq-focus-blue: #2481cc;
     &:is(.q-theme-tokens-dark,[q-theme="dark"]), & > body:is(.q-theme-tokens-dark,[q-theme="dark"]) {
       --tqq-frame: #101820;
       --tqq-rail: #1e2a36;
@@ -4255,6 +4353,7 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
       --tqq-panel-stroke: inset 0 0 0 1px var(--tqq-line);
       --tqq-toolbar: rgb(39 51 63 / 89%);
       --tqq-focus-blue: #2ea6ff;
+      --tqq-active: #3d6da1;
     }
     & body .global-container {
       & [data-tqq-window-band]:not(.topbar-content) {
@@ -4376,7 +4475,7 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
 
       & [data-tqq-window-list] {
         --tqq-paper: var(--tqq-list);
-        --tqq-active: #3d6da1;
+        --tqq-meta: var(--tqq-list-meta);
         & .recent-contact-item .item__content {
           &::after { left: 70px !important; }
           & .item__title .main-info { font: 500 14px/17px var(--tqq-type) !important; }
@@ -4499,7 +4598,7 @@ body .chat-header [data-tqq-peer-icon] { display: none !important; }
         flex: 1 1 auto;
         min-width: 0;
         padding: 0 12px !important;
-        &:has([data-tqq-group-icon],[data-tqq-peer-icon]) { padding-left: 4px !important; }
+        &:has([data-tqq-group-icon],[data-tqq-group-initial],[data-tqq-peer-icon]) { padding-left: 4px !important; }
         & .chat-header__contact-name:has(> [data-tqq-peer-icon]):not([data-tqq-dm-lines]) {
           display: flex !important;
           align-items: center;
@@ -4662,7 +4761,6 @@ body .chat-header :is(.panel-header__title,.chat-header__title)[data-tqq-dm-line
       background-image: none !important;
       mask-image: none !important;
     }
-    &:hover { background-color: var(--tqq-hover) !important; }
     &:focus-visible, &:has(:focus-visible) {
       outline: 2px solid var(--tqq-focus-blue);
       outline-offset: -2px;
@@ -4994,8 +5092,16 @@ body .chat-msg-area :is(.chat-msg-area__tip--top,.chat-msg-area__tip--bottom):ha
         pointer-events: none !important;
       }
     }
+    /* Keep the rail's selection colour, unread badges and focus outline.
+       Moving between tools should not add a second plate under the glyph. */
+    & body .global-container .container-sidebar.sidebar {
+      --overlay_hover: transparent;
+      & :is(.func-menu__item_wrap,.func-menu__item,.sidebar__lower .tab-item,.sidebar__menu button):hover {
+        background: transparent !important;
+        box-shadow: none !important;
+      }
+    }
     & body .global-container .container-sidebar.sidebar .sidebar__nav [data-tqq-nav-caption] {
-      --tqq-nav-fill: transparent;
       isolation: isolate;
       appearance: none !important;
       background-image: none !important;
@@ -5018,14 +5124,13 @@ body .chat-msg-area :is(.chat-msg-area__tip--top,.chat-msg-area__tip--bottom):ha
         display: flex !important;
         align-items: end;
         justify-content: center;
-        background: var(--tqq-nav-fill) !important;
+        background: transparent !important;
         border-radius: inherit;
         box-shadow: none !important;
         z-index: 1;
         pointer-events: none;
       }
       &::before { z-index: 2; pointer-events: none; }
-      &:hover { --tqq-nav-fill: color-mix(in srgb,var(--tqq-accent) 10%,transparent); }
       & :is(.q-badge,.nav-item-activator,.icon-item,.more-item):has(.q-badge-sub,.q-badge-dot,.q-badge-num,.unread-count) {
         &::before, &::after { content: none !important; }
         & > :not(.q-badge-sub,.q-badge-num,.q-badge-dot,.unread-count):not(:has(.q-badge-sub,.q-badge-num,.q-badge-dot,.unread-count)) {
@@ -5205,35 +5310,24 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-side="contacts"] {
     }
   }
 }
-html[data-tqq-native] body [data-tqq-directory] [data-tqq-empty-directory] {
+html[data-tqq-native] body [data-tqq-directory] [data-tqq-empty-directory]:not([data-tqq-directory-idle]) {
   background: var(--tqq-frame) !important;
   & > :only-child { background: transparent !important; }
 }
 
-
+/* An idle contacts pane has no profile, controls or notification feed.
+   Reveal the window wallpaper through QQ's empty layers, including masks
+   on nested wrappers. Keep the pane and the column divider in place. */
 html[data-tqq-native] body [data-tqq-directory] [data-tqq-directory-idle] {
-  position: relative;
-  & > :is(.empty-state,.empty-page,.contact-empty,.contact-placeholder,.q-empty,[data-fq-part="empty"]) { visibility: hidden; }
-  &::before, &::after {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    pointer-events: none;
+  &, & :where(div,section,main,[data-fq-part="empty"]):not(.resize-handler) {
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-color: transparent !important;
+    &::before, &::after { content: none !important; }
   }
-  &::before {
-    content: "";
-    bottom: calc(50% - 12px);
-    width: 68px;
-    height: 68px;
-    border-radius: 50%;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 26' width='28' height='26' fill='%232f9aea'%3E %3Ccircle cx='10' cy='7.25' r='5.5'/%3E %3Cpath d='M10 14.4C4.5 14.4.35 17.7.35 21.85c0 1.55 1.16 2.4 3.08 2.4h13.14c1.92 0 3.08-.85 3.08-2.4 0-4.15-4.15-7.45-9.65-7.45Z'/%3E %3Cpath d='M17.05 5.1A4.65 4.65 0 1 1 16 10.98a7.23 7.23 0 0 0 1.05-5.88ZM18.1 14.72c.72-.15 1.38-.2 2.06-.2 4.17 0 7.49 2.78 7.49 6.35 0 1.34-.98 2.21-2.62 2.21h-3.69c.65-3.08-.92-6.09-3.24-8.36Z'/%3E %3C/svg%3E") center / 34px 32px no-repeat, color-mix(in srgb,var(--tqq-accent) 11%,transparent);
-  }
-  &::after {
-    content: "选择联系人查看资料";
-    top: calc(50% + 28px);
-    white-space: nowrap;
-    font: 400 13px/18px var(--tqq-type);
-    color: var(--tqq-meta);
+  & :is(.empty-state,.empty-page,.contact-empty,.contact-placeholder,.q-empty,[data-fq-part="empty"],img,svg,canvas) {
+    visibility: hidden !important;
   }
 }
 
@@ -5954,19 +6048,23 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
       --tqq-composer: color-mix(in srgb,var(--tqq-paper) 72%,transparent);
       --tqq-draft-blur: blur(8px) saturate(125%);
     }
-    /* The blur extends across both header pills, the gap and the upper
-       gutter. Only this thin strip is filtered, never the scroll view. */
+    /* Feather all exposed edges of the header strip. A vertical mask
+       alone leaves a hard seam against the unfiltered sidebar gutter. */
     & [data-tqq-over-chat] {
       overflow: visible !important;
       &::before {
         content: "";
         position: absolute;
         z-index: -1;
-        inset: -9px calc(-1 * var(--tqq-head-gutter,12px)) -18px;
+        inset: -9px calc(-1 * var(--tqq-head-gutter,12px)) -32px;
         pointer-events: none;
-        backdrop-filter: blur(7px) saturate(118%);
-        background: color-mix(in srgb,var(--tqq-toolbar) 11%,transparent);
-        mask-image: linear-gradient(to bottom,#000 0%,#000 48%,rgb(0 0 0 / 85%) 70%,transparent 100%);
+        backdrop-filter: blur(7px) saturate(108%);
+        background: color-mix(in srgb,var(--tqq-toolbar) 6%,transparent);
+        --tqq-feather: calc(var(--tqq-head-gutter,12px) + 4px);
+        mask-image:
+          linear-gradient(to bottom,#000 0%,#000 30%,rgb(0 0 0 / 76%) 53%,rgb(0 0 0 / 24%) 78%,transparent),
+          linear-gradient(to right,transparent,#000 var(--tqq-feather),#000 calc(100% - var(--tqq-feather)),transparent);
+        mask-composite: intersect;
       }
     }
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {

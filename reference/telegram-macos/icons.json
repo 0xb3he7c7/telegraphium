@@ -1,0 +1,293 @@
+{
+  "repository": "https://github.com/TelegramMessenger/telegram-macos",
+  "commit": "a222b65213e869dcd4e630eac5c46a90d0a61039",
+  "version": "13.3.0",
+  "license": "GPL-2.0",
+  "icons": [
+    {
+      "slot": "check",
+      "name": "Icon_MessageCheckMark1",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_MessageCheckMark1.imageset/ModernMessageCheckmark1@2x.png",
+      "originalSHA256": "07d37fd36581a33167343a02158617231c992640a021633c34200b551537ddd3",
+      "packagedSHA256": "07d37fd36581a33167343a02158617231c992640a021633c34200b551537ddd3"
+    },
+    {
+      "slot": "read",
+      "name": "Icon_MessageCheckmark2",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_MessageCheckmark2.imageset/ModernMessageCheckmark2@2x.png",
+      "originalSHA256": "122201d3954f8dc0bdac018e03099b642fed482de578b7927bb16f7eb452bc7d",
+      "packagedSHA256": "122201d3954f8dc0bdac018e03099b642fed482de578b7927bb16f7eb452bc7d"
+    },
+    {
+      "slot": "attach",
+      "name": "Icon_ChatAttach",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_ChatAttach.imageset/ic_attach@2x.png",
+      "originalSHA256": "2e82e99c2084863e7be9b223f2575acd11a7ec612de6e3897681d2a2bccf81aa",
+      "packagedSHA256": "2e82e99c2084863e7be9b223f2575acd11a7ec612de6e3897681d2a2bccf81aa"
+    },
+    {
+      "slot": "emoji",
+      "name": "Icon_ChatEntertainmentSticker",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_ChatEntertainmentSticker.imageset/ic_sticker@2x.png",
+      "originalSHA256": "44c437bc6374e840a77f4fda285d1b9e445d1d88e0831fb4b05aa26f95c274ad",
+      "packagedSHA256": "44c437bc6374e840a77f4fda285d1b9e445d1d88e0831fb4b05aa26f95c274ad"
+    },
+    {
+      "slot": "emojiActive",
+      "name": "Icon_Entertainments",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Entertainments.imageset/ic_emoji@2x.png",
+      "originalSHA256": "73c9198b0070dc957ec9da73fcd7d870b18da5f16679eb2539a12cb90a174023",
+      "packagedSHA256": "73c9198b0070dc957ec9da73fcd7d870b18da5f16679eb2539a12cb90a174023"
+    },
+    {
+      "slot": "apps",
+      "name": "Icon_ChatList_Apps",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_ChatList_Apps.imageset/Apps_30@2x.png",
+      "originalSHA256": "dd6478d748032aaec2fda1232d14bb5ddc45fdc26a99605293702f7d05f3c22e",
+      "packagedSHA256": "dd6478d748032aaec2fda1232d14bb5ddc45fdc26a99605293702f7d05f3c22e"
+    },
+    {
+      "slot": "send",
+      "name": "Icon_SendMessage_Large",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_SendMessage_Large.imageset/send_fg_40@2x.png",
+      "originalSHA256": "7e1e4c2ec37d453d4ce369d127c179a03ddef1d8e2b3a4ad7a47f3b5eb8ca52a",
+      "packagedSHA256": "496d7809915c7a3181979475f2035e518f233b9c359d8c939d987ede57e13b79"
+    },
+    {
+      "slot": "compose",
+      "name": "Icon_NewMessage",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_NewMessage.imageset/ic_create@2x.png",
+      "originalSHA256": "4ff14ee98a11d6bb51d94786d56f32376ce3dd784370a0e0d52bde0deecdbabd",
+      "packagedSHA256": "99384b5f628e668c80b499ba5138055e491f91540beada91a33b5c8c442c2922"
+    },
+    {
+      "slot": "search",
+      "name": "Icon_SearchField",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_SearchField.imageset/search-icon@2x.png",
+      "originalSHA256": "b39901b5292e4b7f50b585b49346f51bf81cfb1c1a6bb29bce85a73ea593ca59",
+      "packagedSHA256": "f7559f161033eab4a8ab1c6a22235ae7bdc6e9fa17c1fdde3f480ef02133fb09"
+    },
+    {
+      "slot": "pin",
+      "name": "Icon_ChatListPinned",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_ChatListPinned.imageset/ic_chatslistpin@2x.png",
+      "originalSHA256": "ab527343284de29ace76fda173108e63117ea7e2940d17c4d9f4cca9a083b08a",
+      "packagedSHA256": "ab527343284de29ace76fda173108e63117ea7e2940d17c4d9f4cca9a083b08a"
+    },
+    {
+      "slot": "mute",
+      "name": "Icon_DialogMute",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_DialogMute.imageset/DialogList_Muted@2x.png",
+      "originalSHA256": "70343e93723c9c4bf22c65aa883ea8c2e5aa9c9a9c349da890c9fadda557e562",
+      "packagedSHA256": "af3b43ec4875d9485b58df2b3d91ea2b7bd404e886c5ace2a4b3260495440ad5"
+    },
+    {
+      "slot": "mention",
+      "name": "Icon_ChatListMention",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_ChatListMention.imageset/mention_20@2x.png",
+      "originalSHA256": "4b3b0590a98af51350bbb0e3a324c96d96e94cf5c3fe1920c22761cecfc5d937",
+      "packagedSHA256": "fd861c1ae61ba4643cc0ab736d06b9a8bca8ad3cb99b6111bd7b101244c83b38"
+    },
+    {
+      "slot": "contact",
+      "name": "Icon_NewContact",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_NewContact.imageset/ic_add@2x.png",
+      "originalSHA256": "c28a42ef005e566755524ec08095d5809825c15190a367030dde0cf06a3584d9",
+      "packagedSHA256": "3beb49ceef18d3c0c31d70063ca9c9ed5cff278649219d3bd27d1e6b27b44a0e"
+    },
+    {
+      "slot": "group",
+      "name": "Icon_NewGroup",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_NewGroup.imageset/ic_group@2x.png",
+      "originalSHA256": "af14632193f67b306ad8aa0e4d5dee1f64f16eaf4a7e6234b9b9f71dd3d17dd2",
+      "packagedSHA256": "6b808334d3e125ad22be9d34ee0a50134a5d0927428b1686a533d518de8bca47"
+    },
+    {
+      "slot": "settings",
+      "name": "Icon_TabSettings",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_TabSettings.imageset/ic_settings@2x.png",
+      "originalSHA256": "1c01c6c3ab0409f2796e3f9b81e9cabdfb3e920ebc458235cc7fe45e1726494b",
+      "packagedSHA256": "3c91817826049e67595486ef69d2f01efc1a42d734a9ec9bd4a4612cd7dd7964"
+    },
+    {
+      "slot": "star",
+      "name": "Icon_Menu_Star_Outline",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Menu_Star_Outline.imageset/PremiumStarOutline_18@2x.png",
+      "originalSHA256": "e8f1cfbec03d0541194988c7d168f268c55a6066630998b67a3f0f79a16e7efa",
+      "packagedSHA256": "c38d8df6634e590ddd2790b90d03b48107079aa51205686a6225ce3adbe24aa3"
+    },
+    {
+      "slot": "stories",
+      "name": "menu_stories",
+      "path": "Telegram-Mac/Assets.xcassets/menu_stories.imageset/menu_stories@2x.png",
+      "originalSHA256": "bfaa219402915235ccce608d51f4b97fa282c755b4faabc6cef95f089587f7c1",
+      "packagedSHA256": "bfaa219402915235ccce608d51f4b97fa282c755b4faabc6cef95f089587f7c1"
+    },
+    {
+      "slot": "chats",
+      "name": "Icon_TabChatList",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_TabChatList.imageset/ic_chats@2x.png",
+      "originalSHA256": "caadee5af30caa305aa23cbe5421896640b78522c4d2f876c910a79bf2fbb5af",
+      "packagedSHA256": "c60cc248cbd479c26d1926a118735e795abe5503796e7e3e6fa9c358cfb60776"
+    },
+    {
+      "slot": "phone",
+      "name": "Icon_callNavigationHeader",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_callNavigationHeader.imageset/ic_call@2x.png",
+      "originalSHA256": "229aba9fd36f9ccd3e5641061ffa72ed5defdf73b53b6f9aaea42f83093b3248",
+      "packagedSHA256": "034877d8861d6e24728a9289a20417d962f782d3cb31141d07767530b12dd717"
+    },
+    {
+      "slot": "video",
+      "name": "Icon_VideoCall",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_VideoCall.imageset/ic_videocallchat@2x.png",
+      "originalSHA256": "f2b75afbcb3749f78d730d8b69a7601bf7bcd0fc2f99f9f124ba2a669d026127",
+      "packagedSHA256": "4dcc147ddbd97830ed36fe281609f775d4bf2768659f19bb5ab4d56cff99f3db"
+    },
+    {
+      "slot": "screen",
+      "name": "menu_sharescreen",
+      "path": "Telegram-Mac/Assets.xcassets/menu_sharescreen.imageset/menu_sharescreen@2x.png",
+      "originalSHA256": "832fdd5da0e93ed6c0a8f6188f13d460f110984cb2b9fb07c86a6dee36cf0500",
+      "packagedSHA256": "832fdd5da0e93ed6c0a8f6188f13d460f110984cb2b9fb07c86a6dee36cf0500"
+    },
+    {
+      "slot": "members",
+      "name": "Icon_FilterGroups",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_FilterGroups.imageset/ic_group@2x.png",
+      "originalSHA256": "af14632193f67b306ad8aa0e4d5dee1f64f16eaf4a7e6234b9b9f71dd3d17dd2",
+      "packagedSHA256": "6b808334d3e125ad22be9d34ee0a50134a5d0927428b1686a533d518de8bca47"
+    },
+    {
+      "slot": "invite",
+      "name": "menu_add_member",
+      "path": "Telegram-Mac/Assets.xcassets/menu_add_member.imageset/menu_add_member@2x.png",
+      "originalSHA256": "d737999394da42cc6a83b1971d365fc05882509a7a000e121583ffdaf8081917",
+      "packagedSHA256": "d737999394da42cc6a83b1971d365fc05882509a7a000e121583ffdaf8081917"
+    },
+    {
+      "slot": "more",
+      "name": "Icon_ChatActions",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_ChatActions.imageset/ic_more@2x.png",
+      "originalSHA256": "d1fc3276ad010f9ca9fbc65b5c084e9aa58c525f8260b1e034fdb0f7f5f0e577",
+      "packagedSHA256": "fbffa6828cf3640a93505444e86906dd64c40e5e7bcd6d8c42846981d5e3e18f"
+    },
+    {
+      "slot": "find",
+      "name": "Icon_SearchChatMessages",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_SearchChatMessages.imageset/ic_search@2x.png",
+      "originalSHA256": "43039b3fdc8f1fc3d5b5bdfb1ebc73b71c850354f1c16efb3e457bd488ecf200",
+      "packagedSHA256": "5bf1ef3e10d7c8d2486e77d6b1e90d0a0ffe73f706d238e888cbe302458f7501"
+    },
+    {
+      "slot": "mic",
+      "name": "Icon_RecordVoice",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_RecordVoice.imageset/ic_voice@2x.png",
+      "originalSHA256": "da455a26e029eb5f6f352bdffd9ac9297e0e2d5b55b4180f693a4bc5e9dc6f77",
+      "packagedSHA256": "da455a26e029eb5f6f352bdffd9ac9297e0e2d5b55b4180f693a4bc5e9dc6f77"
+    },
+    {
+      "slot": "file",
+      "name": "Icon_AttachFile",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_AttachFile.imageset/ic_document@2x.png",
+      "originalSHA256": "6d040d38509e9062bedaf5a975f80681719e8d7d99a5e93c5e847088973da583",
+      "packagedSHA256": "6d040d38509e9062bedaf5a975f80681719e8d7d99a5e93c5e847088973da583"
+    },
+    {
+      "slot": "folder",
+      "name": "menu_folder",
+      "path": "Telegram-Mac/Assets.xcassets/menu_folder.imageset/menu_folder@2x.png",
+      "originalSHA256": "de4b11079982d1b94db434f14cccbc46208c18f3512faf3c45f522a70dbebd17",
+      "packagedSHA256": "de4b11079982d1b94db434f14cccbc46208c18f3512faf3c45f522a70dbebd17"
+    },
+    {
+      "slot": "photo",
+      "name": "Icon_AttachPhoto",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_AttachPhoto.imageset/ic_media@2x.png",
+      "originalSHA256": "69cb6927a3f466adeb31951c7a9a8a8c9465c726d3b8d3ed9d676d811ff885ba",
+      "packagedSHA256": "69cb6927a3f466adeb31951c7a9a8a8c9465c726d3b8d3ed9d676d811ff885ba"
+    },
+    {
+      "slot": "camera",
+      "name": "Icon_AttachCamera",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_AttachCamera.imageset/ic_camera@2x.png",
+      "originalSHA256": "089347b5bc0e81dbe67871d68485dfeab92718c729681c57b625d1d45f562abe",
+      "packagedSHA256": "089347b5bc0e81dbe67871d68485dfeab92718c729681c57b625d1d45f562abe"
+    },
+    {
+      "slot": "gift",
+      "name": "menu_gift",
+      "path": "Telegram-Mac/Assets.xcassets/menu_gift.imageset/menu_gift@2x.png",
+      "originalSHA256": "406cc2564f72b2c62fe6360b3a10643573dcd64b7202ab9ce1e0446d37b8499f",
+      "packagedSHA256": "406cc2564f72b2c62fe6360b3a10643573dcd64b7202ab9ce1e0446d37b8499f"
+    },
+    {
+      "slot": "location",
+      "name": "Icon_AttachLocation",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_AttachLocation.imageset/ic_location@2x.png",
+      "originalSHA256": "0f2dc24b319097baf8c2b2645c179eb49454203ea397291ec008d9e50ef3aa4f",
+      "packagedSHA256": "0f2dc24b319097baf8c2b2645c179eb49454203ea397291ec008d9e50ef3aa4f"
+    },
+    {
+      "slot": "poll",
+      "name": "Icon_AttachPoll",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_AttachPoll.imageset/ic_poll@2x.png",
+      "originalSHA256": "7cf7c2b14afeaaf51a2e7d82c4d7e9838d7c4b281c0d75bf13fb3ce7519b1467",
+      "packagedSHA256": "7cf7c2b14afeaaf51a2e7d82c4d7e9838d7c4b281c0d75bf13fb3ce7519b1467"
+    },
+    {
+      "slot": "history",
+      "name": "menu_view_replies",
+      "path": "Telegram-Mac/Assets.xcassets/menu_view_replies.imageset/menu_view_replies@2x.png",
+      "originalSHA256": "f7be7367fa1a9b2ac89bc89f295b71b750948bd1b0fa30585ce3edb84e8bb166",
+      "packagedSHA256": "f7be7367fa1a9b2ac89bc89f295b71b750948bd1b0fa30585ce3edb84e8bb166"
+    },
+    {
+      "slot": "notify",
+      "name": "menu_channel",
+      "path": "Telegram-Mac/Assets.xcassets/menu_channel.imageset/menu_channel@2x.png",
+      "originalSHA256": "68ebbc1c3a6f9a3f91b9da92dc4aaed3cc6304e9a4c3b0b18f2ac483615ac4a5",
+      "packagedSHA256": "68ebbc1c3a6f9a3f91b9da92dc4aaed3cc6304e9a4c3b0b18f2ac483615ac4a5"
+    },
+    {
+      "slot": "bot",
+      "name": "menu_folder_bot",
+      "path": "Telegram-Mac/Assets.xcassets/menu_folder_bot.imageset/menu_folder_bot@2x.png",
+      "originalSHA256": "31f5c3eee3a410d9484f340cad9332b6bb4f798fa8a828cd16aa437182233aab",
+      "packagedSHA256": "31f5c3eee3a410d9484f340cad9332b6bb4f798fa8a828cd16aa437182233aab"
+    },
+    {
+      "slot": "failed",
+      "name": "Icon_MessageSentFailed",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_MessageSentFailed.imageset/ChatMessageError@2x.png",
+      "originalSHA256": "5fe1f115eb677ed1e210a98639d493b695849fecd57ffcbb4445880449a0c698",
+      "packagedSHA256": "5df8db558466a329d19dde07fd2ae379c16b34b731c22ec91c969acd7f1657fe"
+    },
+    {
+      "slot": "clear",
+      "name": "Icon_SearchClear",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_SearchClear.imageset/ic_delete@2x.png",
+      "originalSHA256": "ca438e6edb1afec12c20a28029ed5f7bd841c0b5b47050af7eca11df7c2af5a9",
+      "packagedSHA256": "ca438e6edb1afec12c20a28029ed5f7bd841c0b5b47050af7eca11df7c2af5a9"
+    },
+    {
+      "slot": "crop",
+      "name": "Icon_Editor_Crop",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Editor_Crop.imageset/ic_editor_crop@2x.png",
+      "originalSHA256": "4297d18f4449962e3a107a99561c15a4a5686d4218482a83fbcaf0170451a739",
+      "packagedSHA256": "0171f20663679687ac08a513b5ce7271b677be7e2c15855fb56ceb2d860a3d0e"
+    },
+    {
+      "slot": "mobile",
+      "name": "Icon_Device_Iphone2",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Device_Iphone2.imageset/iphone_24@2x.png",
+      "originalSHA256": "b8dea4dc0b8936e74944b6d7b6cc99c20601e007cedac827f1f12aa392a152d3",
+      "packagedSHA256": "b8dea4dc0b8936e74944b6d7b6cc99c20601e007cedac827f1f12aa392a152d3"
+    }
+  ],
+  "animated": [
+    "Resources/tgs/tab_chats.tgs",
+    "Resources/tgs/tab_contacts.tgs"
+  ],
+  "arrow": "packages/TelegramTheme/Sources/TelegramTheme/Appearance.swift#L1186-L1200"
+}

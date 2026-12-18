@@ -1506,7 +1506,7 @@
   function noteMotion(out,step) {
     if (out) sendStep=step
     else receiveStep=step
-    if (motionPanel) motionPanel.textContent='telegraphium 0.4.52 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
+    if (motionPanel) motionPanel.textContent='telegraphium 0.4.53 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
   }
   window.addEventListener('keydown',event=>{
     if (event.code!=='KeyF' || !event.ctrlKey || !event.altKey || !event.shiftKey || event.metaKey ||
@@ -3951,6 +3951,55 @@
     flushClocks(list,cache)
   },{capture:true,passive:true})
 
+  // Match an explicit QQ action, never its order. Only the original icon
+  // gets a Telegram mask. The host retains the button, menu and shortcuts.
+  const actionIcons={
+    phone:'语音通话|语音电话|音频通话|phone|call|audiocall|voicecall',
+    video:'视频通话|视频电话|video|videocall',
+    screen:'屏幕共享|共享屏幕|screen|screenshare|sharescreen',
+    members:'群成员|查看群成员|members|groupmembers',
+    invite:'邀请加群|邀请入群|邀请成员|添加成员|personadd|addmember|invite',
+    apps:'群应用|群应用中心|应用中心|apps|groupapps|grid',
+    more:'更多操作|更多|更多功能|more|dots|ellipsis',
+    find:'搜索|搜索消息|搜索聊天记录|查找聊天记录|search|find',
+    emoji:'表情|表情包|smile|face|emoji|expression',
+    mic:'发送语音|语音消息|录音|mic|microphone|voice|record',
+    file:'文件|发送文件|选择文件|file|sendfile',
+    folder:'文件夹|发送文件夹|folder',
+    photo:'图片|发送图片|相册|照片|picture|image|photo|sendimage',
+    crop:'截图|截屏|屏幕截图|crop|capture|screenshot',
+    mobile:'手机|发送到手机|我的手机|手机传图|mobile|myphone',
+    camera:'拍照|相机|camera',
+    gift:'礼物|送礼物|gift',
+    location:'位置|发送位置|location',
+    poll:'投票|发起投票|poll',
+    history:'消息记录|聊天记录|chatrecord|history|chathistory',
+    bot:'机器人|群机器人|robot|bot',
+    notify:'群公告|公告|announcement|notice'
+  }
+  const iconNames=new Map(Object.entries(actionIcons).flatMap(([key,names])=>names.split('|').map(name=>[name,key])))
+  function updateActionIcons(root) {
+    for (const glyph of root.querySelectorAll('svg,.q-icon:not(:has(svg))')) {
+      const control=glyph.closest('button,[role="button"],.icon-item,.chat-header-button') ||
+        glyph.closest('[aria-label],[title],[data-tooltip],[data-fq-part="chat-header-button"]')
+      if (!control || !root.contains(control) || glyph.closest('.panel-header__title,.chat-header__title,.q-badge-sub')) continue
+      let match
+      if (control===glyph || control.querySelector('svg,.q-icon:not(:has(svg))')===glyph) {
+        for (const node of [control,glyph.parentElement,glyph,glyph.querySelector('use')]) {
+          if (!node || match) continue
+          for (const attr of ['aria-label','title','data-tooltip','data-name','data-icon','href','xlink:href']) {
+            const raw=node.getAttribute(attr)
+            if (!raw) continue
+            const action=raw.replace(/[（(].*$/,'').toLowerCase().replace(/^#?(?:icon[-_])?/,'').replace(/[\s_-]/g,'')
+            match=iconNames.get(action)
+            if (match) break
+          }
+        }
+      }
+      mark(glyph,'data-tqq-symbol',match || null)
+    }
+  }
+
   function mountHeader(area) {
     const list=currentList(area)
     const root=area.closest('[data-fq-region="main-layout"],.two-col-layout') ||
@@ -4027,14 +4076,16 @@
       set(list,'--tqq-leading-size',(positioned?gap:base)+reserved)
     }
     const observer=new ResizeObserver(arrange)
+    updateActionIcons(head)
     const titleObserver=new MutationObserver(records=>{
+      if (records.some(r=>r.type==='childList' || (r.type==='attributes' && r.attributeName!=='style'))) updateActionIcons(head)
       if (records.every(r=>r.type==='attributes' && !r.target.closest('.panel-header__title,.chat-header__title,.chat-header__contact-name'))) return
       scheduleHeading(titlePanel)
       if (list.isConnected) updateFace(list)
     })
     titleObserver.observe(head,{subtree:true,characterData:true,childList:true,attributes:true,
       attributeFilter:['hidden','aria-hidden','alt','data-emoji','class','style','title','aria-label',
-        'aria-description','aria-describedby','data-tooltip','data-status-desc','data-status-text']})
+        'aria-description','aria-describedby','data-tooltip','data-name','data-icon','href','xlink:href','data-status-desc','data-status-text']})
     function dispose() {
       if (disposed) return
       disposed=true
@@ -4597,7 +4648,11 @@
       mark(shell,'data-tqq-tray',show?'open':null)
       toggle.setAttribute('aria-expanded',String(show))
       reserved.disabled=show
-      if (show) trayMotion=openAttachmentMenu(shell.querySelector('[data-tqq-tools]'),toggle,event)
+      if (show) {
+        const tools=shell.querySelector('[data-tqq-tools]')
+        if (tools) updateActionIcons(tools)
+        trayMotion=openAttachmentMenu(tools,toggle,event)
+      }
     }
     open(false)
     toggle.addEventListener('click',event=>open(!shell.hasAttribute('data-tqq-tray'),event))
@@ -4648,6 +4703,7 @@
     function paint() {
       pending=false
       const bar=shell.querySelector('.chat-func-bar')
+      if (bar && shell.hasAttribute('data-tqq-tray')) updateActionIcons(bar)
       const tools=[],voice=[]
       for (const item of bar?.querySelectorAll(control) || []) {
         if (item.querySelector(control)) continue

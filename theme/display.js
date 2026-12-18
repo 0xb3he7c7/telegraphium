@@ -911,6 +911,9 @@
 
   function privateChat(list, rows) {
     const area=list.closest(AREA)
+    // The viewing window is read-only. Keep the original senders visible,
+    // even when a forwarded message carries private-conversation metadata.
+    if (area?.hasAttribute('data-tqq-record-area')) return false
     const owner=list.closest(TYPE) || rows.find(info=>info.typeHint)?.el
     const explicit=elementKind(owner) || elementKind(list) || elementKind(area)
     if (explicit) return explicit==='dm'
@@ -1503,7 +1506,7 @@
   function noteMotion(out,step) {
     if (out) sendStep=step
     else receiveStep=step
-    if (motionPanel) motionPanel.textContent='telegraphium 0.4.51 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
+    if (motionPanel) motionPanel.textContent='telegraphium 0.4.52 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
   }
   window.addEventListener('keydown',event=>{
     if (event.code!=='KeyF' || !event.ctrlKey || !event.altKey || !event.shiftKey || event.metaKey ||
@@ -1918,7 +1921,7 @@
   function enterMessages(list,state,tail,fresh) {
     if (!motionAllowed() || !tail) return
     const area=list.closest(AREA)
-    if (!area) return
+    if (!area || area.hasAttribute('data-tqq-record-area')) return
     if (state.entering) {
       for (const el of fresh) state.entering.add(el)
       return
@@ -5018,7 +5021,32 @@
   }
 
 
-  const shellSelector='.container-sidebar,.sidebar-nav,.topbar-content,.topbar-profile,.window-title-bar--app,.recent-contact,.two-col-layout__aside,.chat-msg-area,.contact-layout,.chat-input-area,.chat-header,.message-panel,[data-fq-region="main-layout"],[data-fq-region="message-area"],[data-fq-region="contact-list"]'
+  // QQ mounts the merged-forward viewer as #app.forward > #ml-root,
+  // outside the normal chat panel. Reuse its native virtual list and the
+  // existing bubble rules. Never change the classes of an individual row.
+  let recordView
+  function syncRecordView() {
+    const app=document.getElementById('app')
+    const route=/^#\/(forward|record)(?:[/?]|$)/i.exec(window.location.hash)?.[1]
+    const viewer=app && (route || app.matches('.forward,.record')) && !app.querySelector('.two-col-layout__aside,.chat-input-area')
+    const list=viewer && app.querySelector(LIST)
+    const area=viewer && (list?.closest('.chat-msg-area') || app.querySelector('#ml-root,.ml-root') ||
+      list?.parentElement || app.querySelector('.record-msg-list'))
+    if (recordView && (recordView.area!==area || recordView.app!==app)) {
+      const old=recordView
+      recordView=null
+      old.app.removeAttribute('data-tqq-record-window')
+      old.area.removeAttribute('data-tqq-record-area')
+      if (old.alias) old.area.classList.remove('chat-msg-area')
+      if (!old.region && old.area.dataset.fqRegion==='message-area') old.area.removeAttribute('data-fq-region')
+    }
+    if (!area) return
+    recordView ||= {app,area,alias:!area.classList.contains('chat-msg-area'),region:area.dataset.fqRegion}
+    mark(app,'data-tqq-record-window',route?.toLowerCase() || (app.matches('.forward')?'forward':'record'))
+    mark(area,'data-tqq-record-area','')
+    if (recordView.alias && !area.classList.contains('chat-msg-area')) area.classList.add('chat-msg-area')
+  }
+  const shellSelector='.container-sidebar,.sidebar-nav,.topbar-content,.topbar-profile,.window-title-bar--app,.recent-contact,.two-col-layout__aside,.chat-msg-area,.contact-layout,.chat-input-area,.chat-header,.message-panel,[data-fq-region="main-layout"],[data-fq-region="message-area"],[data-fq-region="contact-list"],#app.forward,#app.record,#ml-root,.ml-root,.record-msg-list'
   const nativeLayout=[
     '.two-col-layout__aside','.chat-msg-area:not([data-fq-region="message-list"])',
     '.chat-input-area .chat-func-bar','.chat-header .chat-header__title','.contact-layout',
@@ -5030,10 +5058,11 @@
   let shells=new Set(),inputParents=new Set()
   function syncLayout() {
     const html=document.documentElement
+    syncRecordView()
     const marked=html.hasAttribute('data-fq-theme-runtime') || document.querySelector('[data-fq-region]')
     // Keep two distinct keys. In particular, no flat-layout ancestor can
     // match while scrolling a native page, even before checking its value.
-    const native=marked && document.querySelector(nativeLayout)
+    const native=recordView || (marked && document.querySelector(nativeLayout))
     mark(html,'data-tqq-native',native ? '' : null)
     mark(html,'data-tqq-flat',marked && !native ? '' : null)
     syncDesktop()
@@ -5075,6 +5104,7 @@
   function findLists(node) {
     if (node.nodeType !== 1) return
     if (node.classList.contains('ml-list')) {
+      if (!node.closest(AREA) && node.closest('#app.forward,#app.record')) syncLayout()
       watch(node)
       findChatUI(node)
       return
@@ -5090,6 +5120,11 @@
   }
   syncLayout()
   findLists(document.documentElement)
+  window.addEventListener('hashchange',()=>{
+    if (!recordView && !/^#\/(?:forward|record)(?:[/?]|$)/i.test(window.location.hash)) return
+    syncLayout()
+    if (recordView) findLists(recordView.area)
+  })
   new MutationObserver(records => {
     if (!window.document?.documentElement) return
     for (const [box,f] of textFlights) {

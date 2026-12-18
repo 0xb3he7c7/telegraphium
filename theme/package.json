@@ -1,7 +1,7 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.51",
+  "version": "0.4.52",
   "type": "theme",
   "description": "文字发送时按实际气泡位置收拢，旧消息同步上移。纯文字分段和复读按钮不改变换行。空输入框四宫格打开 TechnoPhobia 快捷菜单。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,

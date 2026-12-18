@@ -81,6 +81,7 @@
   const NOTICE = '.gray-tip-message, .system-message, .recall-message, .lz-recall, [data-fq-part="system-message"]'
   const BREAK = DIVIDER + ', ' + NOTICE
   const observed = new WeakSet()
+  const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
 
   // A local, static displacement map for the header's backdrop only.
   // Red bends the sides, green bends the top/bottom. The centre is neutral.
@@ -1259,7 +1260,7 @@
   }
 
   // Quote authors get a separate accent and cannot determine message metadata.
-  function inspectReply(info,previous,title) {
+  function inspectReply(info,title) {
     const payload=info.payload
     if (title) {
       const nick=clean((title.querySelector('.nickname,.text-ellipsis,span') || title).textContent).replace(/[↑↖]\s*$/,'')
@@ -1275,7 +1276,6 @@
         }
       }
     }
-    if (previous?.tail && previous.tail!==info.tail) mark(previous.tail,'data-tqq-reserve-clock',null)
   }
 
   // Resolve the nested bubble selector once per changed row. Keep the CSS
@@ -1286,20 +1286,33 @@
       !box.querySelector('.normal-file, .forward-msg, .ark-msg-content-container, .mix-message__container--market-face, .rich-ui-app-container, .file-element, [data-fq-part="card"]')
   }
 
-  // Give the last line its own timestamp space only for the two plain
-  // text shapes. Mixed media, actions and reactions keep the native slots.
-  function inlineText(info) {
+  // QQ can split plain text into several runs or attach a +1 button.
+  // Neither changes the text measure. Reserve time only on the last run.
+  function inlineTextTail(info) {
     const {payload,wrapper,tips,repeat,reply}=info
-    if (!payload || reply || repeat || info.sticker || info.video || info.file ||
+    if (!payload || reply || info.sticker || info.video || info.file ||
         payload.parentElement!==wrapper || !wrapper.classList.contains('message-content__wrapper') ||
-        tips?.querySelector('.reaction-item,.reaction-item-bg,.more-reaction-item')) return false
-    const body=payload.firstElementChild
-    if (payload.childElementCount!==1 || !body.classList.contains('message-content') || body.childElementCount!==1) return false
-    const part=body.firstElementChild
-    const text=part.classList.contains('text-normal') ? part :
-      part.classList.contains('text-element') && part.childElementCount===1 ? part.firstElementChild : null
-    return text?.classList.contains('text-normal') && !text.childElementCount && text.firstChild?.nodeType===3 &&
-      !part.matches('a,.text-link,.text-element--at,[role="button"]') && !text.matches('a,.text-link,[role="button"]')
+        tips?.querySelector('.reaction-item,.reaction-item-bg,.more-reaction-item')) return
+    let body,tail
+    for (let child=payload.firstElementChild;child;child=child.nextElementSibling) {
+      if (child===repeat) continue
+      if (child.classList.contains('personalization-bubble') &&
+          !child.querySelector('.text-normal,.text-element,.message-content,.pic-element,[data-fq-part="content"],button,[role="button"]')) continue
+      if (body || !child.classList.contains('message-content')) return
+      body=child
+    }
+    const interactive='a,.text-link,.text-element--at,[role="button"]'
+    for (let part=body?.firstElementChild;part;part=part.nextElementSibling) {
+      if (part===repeat) continue
+      if (part.matches(interactive)) return
+      const text=part.classList.contains('text-element') && !part.classList.contains('text-normal') &&
+        part.childElementCount===1 ? part.firstElementChild : part
+      if (!text.classList.contains('text-normal') || text.childElementCount || text.firstChild?.nodeType!==3 ||
+          text.matches(interactive)) return
+      if (tail) mark(tail,'data-tqq-reserve-clock',null)
+      tail=text
+    }
+    return tail
   }
 
   function inspect(el, state, previous) {
@@ -1339,7 +1352,9 @@
       info.clockChecked=previous.clockChecked
     }
     info.minute=candidateMinute(info)
-    if (quote || previous?.tail) inspectReply(info,previous,quote)
+    if (quote) inspectReply(info,quote)
+    else if (!card && !forward && !info.pic) info.tail=inlineTextTail(info)
+    if (previous?.tail && previous.tail!==info.tail) mark(previous.tail,'data-tqq-reserve-clock',null)
     const sending=own || previous?.own ? delivery(el,box) : null
     info.sendState=sending
     if (el.hidden || el.matches('.lz-duplicate,[aria-hidden="true"]') || sending==='failed') return info
@@ -1348,6 +1363,629 @@
       divider:divider && !timeOnly(divider) && visibleDivider(divider),
       hostRun:el.hasAttribute('data-fq-run'),label:own ? null : labelFor(el,box,person,state.roles,name)}
     return info
+  }
+
+  // Telegram macOS 13.3.0: ChatTextSendFlight, ChatInputSendButton and
+  // TGUIKit.makeSpringBounceAnimation. Sample the damped unit step at 120 Hz.
+  // The settling times come from CASpringAnimation on this Mac.
+  function springCurve(mass,stiffness,damping,seconds) {
+    // CASpringAnimation(keyPath:) leaves allowsOverdamping off.
+    const natural=Math.sqrt(stiffness/mass),decay=Math.min(damping/(2*mass),natural)
+    const w=Math.sqrt(natural*natural-decay*decay),n=Math.ceil(seconds*120),samples=[0]
+    for (let i=1;i<n;i++) {
+      const t=seconds*i/n
+      const v=w ? Math.cos(w*t)+decay*Math.sin(w*t)/w : 1+decay*t
+      samples.push(+(1-Math.exp(-decay*t)*v).toFixed(6))
+    }
+    samples.push(1)
+    return 'linear('+samples.join(',')+')'
+  }
+  const flightCurve=springCurve(1,272,33,.6)
+  const fieldCurve=springCurve(1,555.027,47.118,.587887)
+  const badgeCurve=springCurve(5,900,88,.856038)
+  const searchCurve=springCurve(3,1000,500,.5)
+  const horizontal={duration:185,easing:'ease-in-out'}
+  const vertical={duration:600,delay:70,easing:flightCurve,fill:'backwards'}
+  const motionAllowed=()=>!document.hidden && !reduceMotion?.matches && typeof Element.prototype.animate==='function'
+  const fx=new Set()
+  function motion(node,frames,timing) {
+    const a=node.animate(frames,timing)
+    fx.add(a)
+    a.oncancel=a.onfinish=()=>fx.delete(a)
+    return a
+  }
+  function reveal(node,duration,pseudoElement=null) {
+    if (!motionAllowed()) return
+    motion(node,{opacity:[0,1]},{duration:200,easing:'ease-out',pseudoElement})
+    motion(node,{scale:[.1,1]},{duration,easing:duration===200?'ease-in-out':badgeCurve,pseudoElement})
+  }
+
+  // AppMenuController.MenuBubbleSpring.open and animateBubbleAppearance.
+  function openAttachmentMenu(menu,button,event) {
+    if (!menu || !motionAllowed()) return
+    const rect=menu.getBoundingClientRect(),source=button.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const x=(event.detail ? event.clientX : source.left+source.width/2)-rect.left
+    const y=(event.detail ? event.clientY : source.top+source.height/2)-rect.top
+    const origin=x+'px '+y+'px'
+    const radius=parseFloat(getComputedStyle(menu).borderRadius)||0
+    const pill=Math.max(radius,Math.floor(Math.min(rect.width,rect.height)/2))
+    const w=20*Math.sqrt(1-.84*.84)
+    const remaining=t=>Math.exp(-16.8*t)*(Math.cos(w*t)+16.8/w*Math.sin(w*t))
+    let time=.7
+    while (time>0 && Math.abs(remaining(time))<=.002) time-=1/120
+    time=Math.min(.7,Math.max(.2,time+1/120))
+    const n=Math.ceil(time*120)
+    const frames=Array.from({length:n+1},(_,i)=>{
+      const p=i===n ? 1 : 1-remaining(i*time/n)
+      const alpha=Math.min(1,Math.max(0,p/.35))
+      return {transformOrigin:origin,scale:.42+.58*p,opacity:alpha*alpha*(3-2*alpha),
+        borderRadius:pill+(radius-pill)*p+'px'}
+    })
+    return motion(menu,frames,{duration:time*1000})
+  }
+
+  // ChatInputSendButton.update only runs the plane on a change into send
+  // mode. Animate the painted layers, keeping the original hit area intact.
+  function changeSendTool(shell,previous) {
+    const next=shell.dataset.tqqEnd
+    if (!previous || !next || next===previous || shell.hasAttribute('data-tqq-tray') || !motionAllowed()) return
+    const button=shell.querySelector('[data-tqq-tool="'+next+'"]')
+    if (!button || button.matches(':disabled,[aria-disabled="true"],.is-disabled,.q-button--disabled')) return
+    motion(button,{opacity:[0,1]},{duration:80,easing:'ease-out'})
+    if (next!=='send') return
+    const spring={duration:587.887,easing:fieldCurve}
+    for (const pseudoElement of ['::before','::after']) {
+      motion(button,{scale:[.1,1]},{...spring,pseudoElement})
+      motion(button,{filter:['blur(6px)','blur(0px)']},{duration:150,easing:'ease-out',pseudoElement})
+    }
+    if (!shell.matches('[data-editing="true"],.is-editing')) {
+      motion(button,{translate:['-22px 18px','0 0']},{...spring,pseudoElement:'::before'})
+    }
+  }
+
+  // A count edit keeps its chip. Match by the reaction's own identifier or
+  // the same mounted button, never by the chat text or its changing count.
+  const reactionChip='.reaction-item,.reaction-item-bg:not(.reaction-item *,.more-reaction-item *)'
+  const selectedChip='[aria-pressed="true"],.reaction-item--clicked,.reaction-item--selected,.reaction-item-bg--clicked,:has(.reaction-item-bg--clicked,[aria-pressed="true"])'
+  function reactionChanges(info,old) {
+    if (!info.current || !info.tips?.firstElementChild) return
+    const animate=old?.current && old.id===info.id && old.box===info.box && motionAllowed()
+    for (const chip of info.tips.querySelectorAll(reactionChip)) {
+      const key=chip.dataset.reactionId || chip.dataset.emojiId || chip
+      const on=chip.matches(selectedChip)
+      info.chips ||= new Map()
+      info.chips.set(key,on)
+      if (!animate) continue
+      const was=old.chips?.get(key)
+      if (was==null) reveal(chip,300)
+      else if (was!==on) {
+        if (on) reveal(chip,300,'::before')
+        else motion(chip,{opacity:[1,0],scale:[1,.01]},{duration:200,easing:'ease-out',pseudoElement:'::before'})
+      }
+    }
+    if (info.chips && (!old?.chips || info.tips!==old.tips)) info.tips.style.setProperty('--tqq-press-curve',badgeCurve)
+  }
+
+  // Launch is a passive observation, never a send or a receipt. Keep input
+  // geometry only. The transient drawing uses QQ's newly rendered message.
+  let pendingSend,flight
+  const draftOrigins=new WeakMap()
+  const editorSelector='.ProseMirror,.ExEditor-qq-msg-editor,[data-fq-part="editor"][contenteditable]'
+  const draftDecoration='.exeditor-placeholder-container,.placeholder,.editor-decoration,.ProseMirror-separator,[hidden],[aria-hidden="true"]'
+  const draftGlyph=/[^\s\u200b-\u200f\u2060\ufeff]/
+  function firstGlyph(root) {
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const node=walker.currentNode
+      if (!node.length || node.parentElement.closest(draftDecoration)) continue
+      const at=node.data.search(draftGlyph)
+      if (at<0) continue
+      const range=document.createRange()
+      range.setStart(node,at)
+      range.setEnd(node,at+1)
+      const rect=range.getBoundingClientRect()
+      if (rect.height) return rect
+    }
+  }
+  function sendRoom(list) {
+    const area=list.closest(AREA)
+    const active=sessionViews.get(panelOf(list))?.active
+    // A new group summary may resolve a previously unknown sender/peer ID.
+    // Use the conversation itself, not an ID inferred from the latest row.
+    return chatKey(list) || chatKey(area) || chatKey(area?.closest('.aio,.message-panel')) ||
+      chatKey(active?.row) || active?.title || ''
+  }
+
+  // Local diagnostics contain only fixed stage names, never draft data,
+  // contacts, chat identifiers or message bodies.
+  let motionPanel,sendStep='等待发送',receiveStep='等待新消息'
+  function noteMotion(out,step) {
+    if (out) sendStep=step
+    else receiveStep=step
+    if (motionPanel) motionPanel.textContent='telegraphium 0.4.50 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
+  }
+  window.addEventListener('keydown',event=>{
+    if (event.code!=='KeyF' || !event.ctrlKey || !event.altKey || !event.shiftKey || event.metaKey ||
+        event.repeat || !document.querySelector(AREA)) return
+    if (motionPanel) {motionPanel.remove();motionPanel=null;return}
+    motionPanel=document.createElement('pre')
+    motionPanel.id='tqq-motion-check'
+    motionPanel.setAttribute('aria-hidden','true')
+    motionPanel.style.cssText='position:fixed;inset:70px 16px auto auto;z-index:2147483000;pointer-events:none;padding:12px 16px;border-radius:12px;color:#fff;background:#152434f5;font:12px/1.65 system-ui;white-space:pre-wrap'
+    document.body.append(motionPanel)
+    noteMotion(true,reduceMotion?.matches?'系统已开启减少动态效果':sendStep)
+  },true)
+
+  function atLiveEnd(port,tail,editor) {
+    if (!port.clientHeight) return false
+    if (port.scrollHeight-port.clientHeight-port.scrollTop<20) return true
+    // QQ can keep a trailing virtual spacer below the visible final row.
+    if (!tail?.box?.isConnected) return false
+    const last=textFlights.get(tail.box)?.rect || tail.box.getBoundingClientRect(),clip=port.getBoundingClientRect()
+    const floor=editor?.getBoundingClientRect().top || clip.bottom
+    return last.height>0 && last.bottom>clip.top && last.bottom<=Math.min(clip.bottom,floor+20)
+  }
+  const mediaSelector='img:not(.emoji,.q-emoji,[data-emoji],.ProseMirror-separator),video'
+  function visibleMedia(editor) {
+    return Array.from(editor.querySelectorAll(mediaSelector)).filter(el=>
+      !el.closest(draftDecoration) &&
+      el.getClientRects().length && el.offsetWidth>1 && el.offsetHeight>1)
+  }
+  function sendSource(shell,editor) {
+    const column=shell.closest('[data-tqq-conversation],.aio,.message-panel')
+    const area=column?.querySelector(AREA),list=area && currentList(area,area.querySelector(LIST))
+    const state=lists.get(list)
+    if (!editor || !state?.rows) return noteMotion(true,'未找到当前消息列表')
+    const port=viewportOf(list,area)
+    if (readingHistory(list) || !atLiveEnd(port,state.rows.findLast(r=>r.current),editor))
+      return noteMotion(true,'正在阅读历史或未到底部')
+    const media=visibleMedia(editor)
+    if (media.length>1 || editor.querySelector('.file-element,[data-type="file"]')) return noteMotion(true,'多图或文件')
+    const glyph=media.length ? null : firstGlyph(editor)
+    if (!glyph && !media.length) return noteMotion(true,'输入区已清空')
+    const field=(media[0] || editor).getBoundingClientRect()
+    if (!field.width || !field.height) return noteMotion(true,'输入区不可见')
+    // ChatInputView's textFieldContainer includes the in-field send slot.
+    const end=glyph && (editor.closest('[data-tqq-dock]') || shell).getBoundingClientRect().right
+    const known=new Set(),mounted=new WeakMap()
+    for (const row of state.rows) {
+      if (row.id) known.add(row.id)
+      mounted.set(row.el,{id:row.id,box:row.box,own:row.own})
+    }
+    // Measure QQ's rows, not the animated bubbles inside them. Virtual lists
+    // can retire rows at the top without advancing scrollTop by the new height.
+    const positions=new Map(),clip=port.getBoundingClientRect()
+    for (let i=state.rows.length-1;i>=0;i--) {
+      const row=state.rows[i]
+      if (!row.current) continue
+      const rect=row.el.getBoundingClientRect()
+      if (!rect.height) continue
+      if (rect.bottom<=clip.top) break
+      if (rect.top<clip.bottom) positions.set(row.id || row.el,rect.top)
+    }
+    return {area,list,editor,room:sendRoom(list),account:state.account,known,mounted,glyph,positions,
+      left:field.left,bottom:field.bottom,width:Math.max(field.right,end || 0)-field.left,height:field.height}
+  }
+  function armSend(source) {
+    if (!source) return
+    noteMotion(true,'等待本会话新外发气泡')
+    source.expires=performance.now()+1000
+    pendingSend=source
+    AbortSignal.timeout(1000).addEventListener('abort',()=>{
+      if (pendingSend!==source) return
+      pendingSend=null
+      noteMotion(true,source.waiting || '未匹配到新外发气泡')
+    },{once:true})
+    matchSend(source.list,lists.get(source.list))
+  }
+  function captureSend(event) {
+    const key=event.type==='keydown' || event.type==='keyup'
+    if (key && (event.key!=='Enter' || event.isComposing || event.keyCode===229 || event.shiftKey || event.repeat)) return
+    if (!key && event.button!==0) return
+    const node=event.target.closest?.(key ? editorSelector : '[data-tqq-tool="send"],'+sendSelector) ||
+      (key ? document.activeElement?.closest(editorSelector) : null)
+    const shell=node?.closest('.chat-input-area')
+    if (!shell || node.matches(':disabled,[aria-disabled="true"],.is-disabled,.q-button--disabled') ||
+        shell.matches('[data-tqq-compose="muted"],[data-tqq-tray]')) return
+    if (!motionAllowed()) return noteMotion(true,'当前窗口已停用动效')
+    const editor=shell.querySelector('[data-tqq-editor]') || shell.querySelector(editorSelector)
+    const saved=draftOrigins.get(shell)
+    if (event.type==='keyup') {
+      // A QQ hotkey may consume keydown before it reaches the editor.
+      if (!pendingSend && !flight && saved && saved.cleared && performance.now()-saved.cleared<1000) {
+        draftOrigins.delete(shell)
+        armSend(saved)
+      }
+      return
+    }
+    if (!event.isTrusted && pendingSend?.editor===editor) return
+    const source=sendSource(shell,editor)
+    if (source) {
+      draftOrigins.delete(shell)
+      armSend(source)
+    } else if (saved && !saved.cleared && saved.editor===editor && !firstGlyph(editor)) {
+      draftOrigins.delete(shell)
+      armSend(saved)
+    }
+  }
+  for (const type of ['keydown','keyup','pointerdown','click']) window.addEventListener(type,captureSend,{capture:true,passive:true})
+
+  // ChatTextSendFlight lifts the real row above the composer. The top layer
+  // escapes QQ's clipped virtual list without cloning or reparenting the DOM.
+  const textFlights=new Map()
+  function liftTextBubble(box,rect,f) {
+    if (!box.showPopover || box.hasAttribute('popover')) return
+    const host=box.parentElement,slot=host.getBoundingClientRect()
+    if (!slot.height) return
+    // Percentages would otherwise resolve against the window. Keep the row's
+    // width constraint, allowing a late timestamp to take its natural space.
+    const limit=getComputedStyle(box).maxWidth.replace(/([\d.]+)%/g,(_,pc)=>slot.width*pc/100+'px')
+    f.host=host
+    f.slotBottom=slot.bottom
+    host.style.setProperty('--tqq-flight-slot',slot.height+'px')
+    host.setAttribute('data-tqq-flight-slot','')
+    box.style.setProperty('--tqq-flight-right',(innerWidth-rect.right)+'px')
+    box.style.setProperty('--tqq-flight-bottom',(innerHeight-rect.bottom)+'px')
+    box.style.setProperty('--tqq-flight-limit',limit)
+    box.setAttribute('popover','manual')
+    try { box.showPopover() } catch {}
+    if (!box.matches(':popover-open')) lowerTextBubble(box,f)
+  }
+  function lowerTextBubble(box,f) {
+    if (!f.host) return
+    box.removeAttribute('popover')
+    for (const k of ['right','bottom','limit']) box.style.removeProperty('--tqq-flight-'+k)
+    f.host.removeAttribute('data-tqq-flight-slot')
+    f.host.style.removeProperty('--tqq-flight-slot')
+    // Commit QQ's normal padding before restoring the native transitions.
+    if (box.isConnected) void box.offsetWidth
+    f.host=null
+  }
+  function releaseHandoff(f) {
+    const editor=f.editor
+    if (!editor) return
+    f.editor=null
+    for (const other of textFlights.values()) if (other.editor===editor) return
+    editor.removeAttribute('data-tqq-handoff')
+  }
+  function stopTextFlight(box,reason) {
+    const f=textFlights.get(box)
+    if (!f) return
+    textFlights.delete(box)
+    lowerTextBubble(box,f)
+    box.removeAttribute('data-tqq-flight')
+    releaseHandoff(f)
+    for (const a of f.effects) a.cancel()
+    if (reason) noteMotion(true,reason)
+  }
+  function startTextFlight(source,row,rect) {
+    const {box,payload,wrapper}=row
+    const glyph=payload && firstGlyph(payload.querySelector('.message-content') || payload)
+    if (!glyph) return false
+    // Express the field-to-bubble animation from the bottom-right corner.
+    // This is the container offset plus Telegram's (field.width-bubble.width)
+    // counter-translation on the time and receipt. Only the paper resizes.
+    const x=source.left+source.width-rect.right,y=source.bottom-rect.bottom
+    const tx=source.glyph.left-glyph.left-x,ty=source.glyph.top-glyph.top-y
+    const body=payload.getBoundingClientRect()
+    const cutTop=Math.max(0,source.bottom-source.height-body.top-ty-y)
+    const cutBottom=Math.max(0,body.bottom+ty+y-source.bottom)
+    const effects=[]
+    const play=(node,frames,timing)=>{
+      const a=node.animate(frames,timing)
+      effects.push(a)
+      return a
+    }
+    const f={effects,editor:source.editor,area:source.area,list:row.el.closest(LIST),room:source.room,rect}
+    textFlights.set(box,f)
+    box.dataset.tqqFlight='text'
+    liftTextBubble(box,rect,f)
+    source.editor.setAttribute('data-tqq-handoff','')
+    play(box,{transform:['translateX('+x+'px)','translateX(0px)']},{...horizontal,composite:'add'})
+    const rise=play(box,{translate:['0 '+y+'px','0 0']},{...vertical,composite:'add'})
+    play(box,{left:[(rect.width-source.width)+'px','0px']},{...horizontal,pseudoElement:'::before'})
+    play(box,{top:[(rect.height-source.height)+'px','0px']},{...vertical,pseudoElement:'::before'})
+    play(box,{opacity:[0,1]},{duration:100,easing:'ease-in-out',pseudoElement:'::before'})
+    play(box,{opacity:[0,1]},{duration:100,easing:'ease-in-out',pseudoElement:'::after'})
+    play(payload,{transform:['translateX('+tx+'px)','translateX(0px)']},{...horizontal,composite:'add'})
+    play(payload,{translate:['0 '+ty+'px','0 0']},{...vertical,composite:'add'})
+    if (cutTop || cutBottom)
+      play(payload,{clipPath:['inset('+cutTop+'px 0 '+cutBottom+'px)','inset(0px)']},vertical)
+    // Composite the two matching ink layers on one glyph run. No draft copy.
+    play(payload,{'--tqq-draft-alpha':[1,0]},{duration:100,easing:'ease-in-out'})
+    const ink=play(payload,{'--tqq-text-alpha':[0,1]},{duration:80,easing:'ease-in-out'})
+    const stamp={duration:250,easing:'ease-in-out'}
+    if (wrapper.hasAttribute('data-tqq-clock'))
+      play(wrapper,{filter:['opacity(0)','opacity(1)']},{...stamp,pseudoElement:'::after'})
+    const slot=wrapper.querySelector(':scope > [data-tqq-delivery]')
+    if (slot) play(slot,{opacity:[0,1]},stamp)
+    ink.onfinish=()=>releaseHandoff(f)
+    rise.onfinish=rise.oncancel=()=>{
+      if (textFlights.get(box)===f) stopTextFlight(box,'已完成')
+    }
+    noteMotion(true,'动画播放中')
+    return true
+  }
+
+  function stopFlight(reason='已停止，恢复原气泡') {
+    if (!flight) return
+    noteMotion(true,reason)
+    const {stage,hide}=flight
+    flight=null
+    stage.remove()
+    hide.cancel()
+  }
+  // Only media uses a detached drawing. End it if the target moves.
+  function syncFlight() {
+    const f=flight
+    if (!f || f.frame) return
+    f.frame=true
+    requestAnimationFrame(()=>{
+      f.frame=false
+      if (f!==flight) return
+      if (!f.box.isConnected || currentList(f.area,f.list)!==f.list || sendRoom(f.list)!==f.room) return stopFlight('会话或消息节点已更换')
+      const rect=f.box.getBoundingClientRect(),old=f.rect
+      if (rect.width!==old.width || rect.height!==old.height || rect.left!==old.left || rect.top!==old.top) stopFlight()
+    })
+  }
+  function cancelSend() {
+    for (const box of textFlights.keys()) stopTextFlight(box,'已停止，恢复原气泡')
+    for (const animation of rowAnimations) animation.cancel()
+    pendingSend=null
+    stopFlight()
+  }
+  document.addEventListener('visibilitychange',cancelSend)
+  window.addEventListener('resize',cancelSend)
+  document.addEventListener('wheel',event=>{
+    if ((flight || pendingSend || textFlights.size || rowAnimations.size) && event.target.closest?.(AREA)) cancelSend()
+  },{passive:true,capture:true})
+
+  function startMediaFlight(source,row,rect) {
+    const {box,payload}=row
+    const stage=document.createElement('div')
+    stage.setAttribute('aria-hidden','true')
+    stage.inert=true
+    stage.dataset.tqqFlight='media'
+    const px=value=>value+'px'
+    const x=(a,b)=>['translateX('+px(a)+')','translateX('+px(b)+')']
+    const y=(a,b)=>['0 '+px(a),'0 '+px(b)]
+    const dx=source.left-rect.left,dy=source.bottom-rect.bottom
+    Object.assign(stage.style,{left:px(rect.left),bottom:px(innerHeight-rect.bottom),width:px(rect.width),height:px(rect.height)})
+    const image=payload?.querySelector('.pic-element img,video,img[data-fq-part="image"]')
+    if (!image || !(image.naturalWidth || image.videoWidth)) return false
+    const tile=document.createElement('canvas')
+    tile.width=Math.ceil(rect.width*devicePixelRatio)
+    tile.height=Math.ceil(rect.height*devicePixelRatio)
+    try { tile.getContext('2d').drawImage(image,0,0,tile.width,tile.height) } catch { return false }
+    stage.style.borderRadius=getComputedStyle(image).borderRadius
+    stage.append(tile)
+    document.body.append(stage)
+    const sx=source.width/rect.width,sy=source.height/rect.height
+    stage.animate({transform:x(dx+(source.width-rect.width)/2,0),scale:[sx+' '+sy,'1 1']},horizontal)
+    stage.animate({translate:y(dy-(source.height-rect.height)/2,0)},vertical)
+    const hide=box.animate({opacity:[0,0]},vertical.duration+vertical.delay)
+    const current=flight={stage,hide,box,rect,list:row.el.closest(LIST),area:source.area,room:source.room}
+    noteMotion(true,'动画播放中')
+    hide.onfinish=()=>{if (flight===current) stopFlight('已完成')}
+    hide.oncancel=()=>{if (flight===current) stopFlight('消息节点取消了动画')}
+    return true
+  }
+
+  // The list can be empty, remounted or recycled. Match the newest fresh
+  // outgoing row after QQ's layout, never a particular DOM insertion shape.
+  function matchSend(list,state) {
+    const source=pendingSend
+    if (!source || source.frame || list.closest(AREA)!==source.area) return
+    source.frame=true
+    requestAnimationFrame(()=>{
+      source.frame=false
+      if (source!==pendingSend) return
+      const active=currentList(source.area,list)
+      if (active!==list || !list.isConnected) {
+        if (active && lists.get(active)?.rows) matchSend(active,lists.get(active))
+        return
+      }
+      if (!motionAllowed() || performance.now()>=source.expires || source.account!==state.account ||
+          source.room!==sendRoom(list) || (source.list!==list && !source.room) || readingHistory(list)) {
+        pendingSend=null
+        noteMotion(true,'会话、阅读位置或等待时间已变化')
+        return
+      }
+      const row=state.rows.findLast(r=>{
+        if (!r.own || !r.current || source.known.has(r.id)) return false
+        const old=source.mounted.get(r.el)
+        return !old || (r.id ? old.id!==r.id : old.box!==r.box || !old.own)
+      })
+      if (!row) return
+      if (row.forward || row.card || row.file || row.reply || row.sendState==='failed') {
+        source.waiting='非普通文字或单图'
+        return
+      }
+      // QQ can confirm a local message before its first paint. In that
+      // case the submit gesture and the consumed editor must both agree.
+      if (row.sendState!=='sending' && (firstGlyph(source.editor) || visibleMedia(source.editor).length)) {
+        source.waiting='输入内容未清空'
+        return
+      }
+      // ResizeObserver runs after rAF. Settle the collapsed composer inset
+      // before measuring either the old rows or the new flight's endpoint.
+      const footer=jumpFooters.get(source.area)
+      if (footer?.list===list) footer.arrange()
+      const port=viewportOf(list,source.area),clip=port.getBoundingClientRect()
+      // The container may include QQ's right-hand gutter. Its content grid
+      // is the painted bubble's actual landing frame, as in ChatTextSendFlight.
+      const target=source.glyph && row.box.dataset.tqqText==='inline' ? row.wrapper : row.box
+      const rect=target.getBoundingClientRect()
+      if (!rect.width || !rect.height || rect.top<clip.top-1 || rect.bottom>clip.bottom+1 ||
+          rect.left<clip.left-1 || rect.right>clip.right+1 ||
+          source.editor.isConnected && rect.bottom>source.editor.getBoundingClientRect().top+1) {
+        source.waiting='等待气泡进入可见区域'
+        if (rect.height<=clip.height && rect.width<=clip.width+2) matchSend(list,state)
+        return
+      }
+      if (source.glyph && !row.box.hasAttribute('data-tqq-text') && !row.payload?.querySelector('.text-normal,.text-element')) {
+        source.waiting='消息正文尚未就绪'
+        return
+      }
+      stopFlight()
+      // In ordinary chats tableDidUpdate reattaches the last flight before
+      // launching the next one. Concurrent flights are for readingSpace only.
+      for (const [box,f] of textFlights) if (f.area===source.area) stopTextFlight(box)
+      const started=source.glyph ? startTextFlight(source,row,rect) : startMediaFlight(source,row,rect)
+      if (started) {
+        pendingSend=null
+        followSentRows(source.positions,state.rows,row.box,clip)
+        const active=textFlights.get(row.box)
+        if (active?.host) trackLanding(row.box,active,source.positions,clip)
+      } else source.waiting='目标文字或图片不可绘制'
+    })
+  }
+
+  // Telegram macOS TableAnimationInterface.animate. The difference between
+  // old and new row positions includes insertions, removals and input insets.
+  // QQ owns the scroll offset and the virtual row transforms.
+  function followSentRows(positions,rows,sent,clip) {
+    const moves=[]
+    for (const row of rows) {
+      const key=row.id || row.el,before=positions.get(key)
+      if (before==null || !row.current || row.box===sent) continue
+      const top=row.el.getBoundingClientRect().top
+      positions.set(key,top)
+      const distance=before-top
+      if (Math.abs(distance)>.5 && Math.abs(distance)<clip.height) moves.push([row.box,distance])
+    }
+    for (const [box,distance] of moves) slideMessage(box,distance,false)
+  }
+  // tableDidUpdate follows the actual row even when the native list changes
+  // height without inserting a new message. A top-layer popover cannot inherit
+  // that movement. Read just its slot while airborne, stopping on handoff.
+  function trackLanding(box,f,positions,clip) {
+    function update() {
+      if (textFlights.get(box)!==f || !f.host?.isConnected) return
+      if (pendingSend?.area!==f.area) {
+        const bottom=f.host.getBoundingClientRect().bottom
+        const distance=f.slotBottom-bottom
+        if (Math.abs(distance)>=clip.height) return stopTextFlight(box)
+        if (Math.abs(distance)>.5) {
+          f.slotBottom=bottom
+          f.rect.y-=distance
+          followSentRows(positions,lists.get(f.list)?.rows || [],box,clip)
+          box.style.setProperty('--tqq-flight-bottom',(innerHeight-f.rect.bottom)+'px')
+          slideMessage(box,distance,false)
+        }
+      }
+      requestAnimationFrame(update)
+    }
+    requestAnimationFrame(update)
+  }
+  const rowAnimations=new Set()
+  const rowShifts=new WeakMap()
+  const selectionFades=new Map()
+  reduceMotion?.addEventListener?.('change',()=>{
+    if (!reduceMotion.matches) return
+    cancelSend()
+    for (const animation of fx) animation.cancel()
+    for (const animation of selectionFades.values()) animation.cancel()
+  })
+  function slideMessage(box,distance,enter) {
+    // ChatTextSendFlight.follow adds a zero-delay spring to a text bubble
+    // already in flight. Ordinary rows restart from the presentation layer.
+    const flying=!enter && textFlights.has(box)
+    const previous=rowShifts.get(box)
+    if (previous && !previous.flying) {
+      const progress=previous.animation.effect.getComputedTiming().progress
+      if (!enter && progress!=null) distance+=previous.distance*(1-progress)
+      previous.animation.cancel()
+    }
+    const frames={translate:['0 '+distance+'px','0 0']}
+    if (enter) frames.opacity=[0,1]
+    const timing=flying ? {...vertical,delay:0} : {duration:200,easing:'ease-out'}
+    const animation=box.animate(frames,{...timing,composite:enter?'replace':'add'})
+    if (!enter) {
+      rowShifts.set(box,{animation,distance,flying})
+      box.dataset.tqqShift=''
+    }
+    rowAnimations.add(animation)
+    animation.onfinish=animation.oncancel=()=>{
+      rowAnimations.delete(animation)
+      if (rowShifts.get(box)?.animation===animation) {
+        rowShifts.delete(box)
+        box.removeAttribute('data-tqq-shift')
+      }
+    }
+  }
+  function enterMessages(list,state,tail,fresh) {
+    if (!motionAllowed() || !tail) return
+    const area=list.closest(AREA)
+    if (!area) return
+    if (state.entering) {
+      for (const el of fresh) state.entering.add(el)
+      return
+    }
+    const history=jumpHistory.get(area)
+    const from=history?.list===list ? history.top : null
+    const origin=history?.list===list ? history.tailPosition : null
+    const {cache}=state
+    const room=sendRoom(list),expires=performance.now()+1000
+    state.entering=fresh
+    function paint() {
+      if (state.entering!==fresh) return
+      state.entering=null
+      if (state.cache!==cache || !list.isConnected || !motionAllowed() || readingHistory(list) ||
+          currentList(area,list)!==list || room!==sendRoom(list)) return
+      // QQ can re-create the tail or insert its shell a frame before the
+      // actual message. Preserve the old identity across both operations.
+      const {rows}=state
+      let anchor=cache.get(tail.el)
+      if (anchor?.id!==tail.id || rows[anchor?.index]!==anchor || !anchor?.current)
+        anchor=tail.id && rows.find(r=>r.id===tail.id && r.current)
+      if (!anchor) return
+      const start=anchor.index+1
+      const batch=rows.slice(start).filter(r=>r.current && fresh.has(r.el) && r.box.isConnected &&
+        (!r.id || r.id!==anchor.id))
+      if (!batch.length || batch.length>4 || batch.at(-1)!==rows.findLast(r=>r.current)) return
+      const port=viewportOf(list,area),clip=port.getBoundingClientRect()
+      const latest=batch.at(-1),last=textFlights.get(latest.box)?.rect || latest.box.getBoundingClientRect()
+      const editor=area.closest('[data-tqq-conversation],.aio,.message-panel')?.querySelector('[data-tqq-editor]')
+      if (!last.height || last.bottom<=clip.top || last.top>=clip.bottom || !atLiveEnd(port,latest,editor)) {
+        if (performance.now()<expires && !history?.far && last.top<clip.bottom+last.height) {
+          state.entering=fresh
+          requestAnimationFrame(paint)
+        } else noteMotion(false,'消息不在当前底部')
+        return
+      }
+      // The overlay leaves room for a rise. Never extend scrollHeight in
+      // compact windows, even when the bubble is taller than the viewport.
+      const bottom=clip.top+port.clientTop+port.clientHeight-(parseFloat(getComputedStyle(port).paddingBottom)||0)
+      const space=Math.max(0,Math.floor(bottom-last.bottom))
+      const first=batch.length===1 ? last : batch[0].box.getBoundingClientRect()
+      const height=last.bottom-first.top
+      // A local send already follows the pre-send geometry in matchSend.
+      // Only the entering bubble needs to fit in the free space below it.
+      const local=batch.some(({box,own})=>own && (textFlights.has(box) || box===flight?.box || pendingSend?.area===area))
+      const tracked=origin && (anchor.id ? origin.id===anchor.id : origin.el===anchor.el)
+      const delta=local || history?.port!==port ? 0 : tracked ? origin.top-anchor.el.getBoundingClientRect().top :
+        from!=null ? port.scrollTop-from : 0
+      const shift=delta>0 && delta<clip.height && (tracked || delta<=height+12) ? delta : 0
+      const follow=[]
+      if (shift) {
+        for (let i=start-1;i>=0;i--) {
+          const row=rows[i]
+          // The landing tracker moves this row and all its predecessors.
+          if (textFlights.get(row.box)?.host) break
+          if (row.el.getBoundingClientRect().bottom+shift<=clip.top) break
+          if (row.current) follow.push(row.box)
+        }
+      }
+      for (const box of follow) if (box!==flight?.box) slideMessage(box,shift,false)
+      for (const {box,own} of batch) {
+        if (textFlights.has(box) || box===flight?.box || own && pendingSend?.area===area) continue
+        slideMessage(box,Math.min(space,Math.max(shift,height)+(own ? 48 : 0)),true)
+        if (!own) noteMotion(false,'已播放入场')
+      }
+    }
+    requestAnimationFrame(paint)
   }
 
   function group(list, dirty, reorder=false, append=false) {
@@ -1359,6 +1997,10 @@
     const room=chatKey(list) || chatKey(area) || chatKey(list.closest('.message-panel,.aio'))
     const account=list.closest('[data-account-id]')?.dataset.accountId
     if (state.room!==room || state.account!==account) {
+      if (flight?.area===area) stopFlight()
+      for (const [box,f] of textFlights) if (f.area===area) stopTextFlight(box,'会话已更换')
+      if (pendingSend?.list===list) pendingSend=null
+      for (const animation of rowAnimations) if (list.contains(animation.effect.target)) animation.cancel()
       if (jumpHistory.get(area)?.list===list) clearHistoryJump(area)
       state.account=account
       state.room=room
@@ -1375,6 +2017,8 @@
       dirty=null
       append=false
     }
+    const previousTail=dirty && state.rows?.findLast(row=>row.current)
+    let fresh
     if (append) {
       state.order.push(...dirty)
     } else if (reorder || !dirty) {
@@ -1402,6 +2046,26 @@
     function refresh(el,old) {
       const before=old?.current?.sender
       const info=inspect(el,state,old)
+      if (previousTail && info.current && (!old?.current || (info.id && old.id!==info.id))) {
+        fresh ||= new Set()
+        fresh.add(el)
+      }
+      reactionChanges(info,old)
+      if (old?.box && (old.box===flight?.box || textFlights.has(old.box))) {
+        const ack=old.payload===info.payload && old.sendState==='sending' && info.sendState==='sent'
+        if (old.box!==info.box || old.id!==info.id && !ack || !info.current || !info.own) {
+          if (old.box===flight?.box) stopFlight()
+          else stopTextFlight(old.box,'消息节点已更换')
+        }
+      }
+      if (old?.own && info.own && info.box!==flight?.box && info.sendState && info.sendState!==old.sendState &&
+          old.id===info.id && old.box===info.box && info.wrapper && motionAllowed()) {
+        const slot=info.wrapper.querySelector(':scope > [data-tqq-delivery]')
+        if (slot) reveal(slot,200)
+      }
+      if (old?.box && (old.box!==info.box || old.id!==info.id || !info.current)) {
+        for (const animation of rowAnimations) if (animation.effect.target===old.box) animation.cancel()
+      }
       info.marker=readDivider(info.divider || info.standalone || (info.break!=null ? el : null),info.segment)
       // A hover label can refine the time but must never create a day break.
       info.date=info.current?.clock?.day ? calendarDay(info.current.clock) : null
@@ -1559,7 +2223,7 @@
         mark(info.box,'data-tqq-forward',info.forward ? '' : null)
         mark(info.box,'data-tqq-card',info.card ? (info.incomingFile ? 'file' : '') : null)
         const body=current && !info.card && !info.forward && !info.pic
-        const inline=body && inlineText(info)
+        const inline=body && info.tail && !info.reply
         const text=body && (inline || info.plain || textBubble(info.box,info.wrapper,info.payload))
         mark(info.box,'data-tqq-text',text ? (inline ? 'inline' : '') : null)
         mark(info.box,'data-tqq-out',info.own ? '' : null)
@@ -1572,6 +2236,9 @@
       mark(el,'data-tqq-name-color',current?.own ? null : nameTint(current?.sender))
       paintLabel(el,current?.label)
     }
+    if (flight?.list===list) syncFlight()
+    if (pendingSend) matchSend(list,state)
+    if (fresh && fresh.has(state.rows.findLast(row=>row.current)?.el)) enterMessages(list,state,previousTail,fresh)
   }
 
   // Metadata is ready in the mutation checkpoint, before the next paint.
@@ -1686,7 +2353,7 @@
       })
       changes.observe(list, {
         childList: true, subtree: true, characterData: true, attributes: true, attributeOldValue: true,
-        attributeFilter: ['style','class','hidden','aria-hidden','aria-label','src','srcset','id','data-msg-id','data-message-id','data-msgid',...CLOCK_ATTRS,'datetime','data-fq-chat-type','data-chat-type',
+        attributeFilter: ['style','class','hidden','aria-hidden','aria-label','aria-pressed','src','srcset','id','data-msg-id','data-message-id','data-msgid',...CLOCK_ATTRS,'datetime','data-fq-chat-type','data-chat-type',
           'title','data-send-state','data-send-status','data-msg-seq','data-message-send-state','data-fq-send-source','data-fq-role','data-fq-role-title','data-member-role','data-group-role','data-fq-sender-key','data-sender-id','data-sender-uid','data-sender-uin','data-uid','data-uin','data-fq-run','data-fq-direction','data-fq-send-state']
       })
       list.addEventListener('load',event => {
@@ -1698,6 +2365,7 @@
         const row = event.target.closest(ROW)
         const info = lists.get(list).cache.get(row)
         if (info?.pic && (info.pic===event.target || info.pic.contains(event.target))) fitPhoto(info.box,info.pic,info.payload)
+        if (pendingSend && info?.own) matchSend(list,lists.get(list))
         if (info?.current?.sender?.image===event.target) {
           lists.get(list).facesDirty=true
           updateFace(list)
@@ -2798,6 +3466,7 @@
   function checkSessionAccount(panel,view) {
     const account=panel.dataset.accountId || document.body.dataset.accountId
     if (view.account===account) return
+    cancelSend()
     clearHeading(panel)
     for (const row of view.rows.keys()) clearFace(row)
     view.remote?.reset()
@@ -2829,6 +3498,20 @@
     const group=id ? 'id:'+id : title ? 'title:'+title : ''
     checkSessionAccount(panel,view)
     const old=view.rows.get(row)
+    // Telegram macOS 13.3 ChatListRowView.updateColors: each row owns its
+    // plate. Losing selection clears its fill. Only a stable row fades in.
+    if (!old || old.active!==active || old.group!==group) {
+      selectionFades.get(row)?.cancel()
+      if (active && group && old?.group===group && row.animate && !document.hidden &&
+          !reduceMotion?.matches && !view.sessions.hasAttribute('data-tqq-search-open')) {
+        const cell=row.getElementsByClassName('item__content')[0] || row
+        const fade=cell.animate({opacity:[0,1]},{pseudoElement:'::before',duration:200,easing:'ease-out'})
+        selectionFades.set(row,fade)
+        fade.onfinish=fade.oncancel=()=>{
+          if (selectionFades.get(row)===fade) selectionFades.delete(row)
+        }
+      }
+    }
     const preview=summary?.dataset
     const uin=view.remote && hint?.group ? hint.uin : ''
     const marker=[uin,authorKey,hint?.message,line?.dataset.lastSenderUid,line?.dataset.lastSenderUin,line?.dataset.lastSenderId,
@@ -2840,6 +3523,13 @@
     const kind=active ? selectedKind(row) : ''
     const meta={row,line,name:clean(name),authorKey,group,id,title,imageTitle,native,active,marker,uin,summary,author,
       local:hint?.local,tileKey,kind,groupId:hint?.groupId,peerUid:hint?.peerUid}
+    const badge=line?.querySelector('.q-badge-num:not(:empty),.unread-count:not(:empty),.q-badge-dot')
+    meta.hasBadge=!!badge
+    meta.mention=line?.hasAttribute('data-tqq-mention')
+    if (group && old?.group===group && old.line===line) {
+      if (badge && !old.hasBadge) reveal(badge,400)
+      if (meta.mention && !old.mention) reveal(line,400,'::before')
+    }
     view.rows.set(row,meta)
     if (!old || old.group!==group || old.title!==title || old.active!==active || old.peerUid!==meta.peerUid) view.reindex=true
     if (active && (view.active?.row===row || view.reindex)) view.active=meta
@@ -2973,6 +3663,8 @@
         if (meta.active) { active=meta; count++ }
       }
       view.active=count===1 ? active : null
+      for (const [box,f] of textFlights) if (panelOf(f.list)===panel && f.room!==sendRoom(f.list)) stopTextFlight(box,'会话已更换')
+      if (flight && panelOf(flight.list)===panel && flight.room!==sendRoom(flight.list)) stopFlight()
       scheduleHeading(panel)
       for (const meta of view.rows.values()) {
         if (!meta.id && meta.title && view.titles.get(meta.title)>1) {
@@ -3375,16 +4067,27 @@
 
   // Keep QQ's editor, send and emoji controls. Never reuse its recording button.
   const inputs = new WeakMap()
+  const sendSelector='.send-btn-wrap,.send-btn,.send-button,[data-fq-part="send-button"]'
+  const toolSelector='button,[role="button"],.icon-item,'+sendSelector
   function nativeTool(node) {
     const inner = node.querySelector('[title],[aria-label],[data-icon],[data-name],use')
-    const names=[node,inner].filter(Boolean).map(el=>['title','aria-label','data-icon','data-name','href','xlink:href','class']
+    const label=node.textContent.trim()
+    const names=(label.length<24 ? label+' ' : '')+[node,inner].filter(Boolean).map(el=>['title','aria-label','data-icon','data-name','href','xlink:href','class']
       .map(k=>el.getAttribute(k)||'').join(' ')).join(' ').toLowerCase()
     // A generic send-button annotation can also label "发送语音" or "发送文件".
     if (/语音转|文字转|语音通话|语音电话|转文字|聊天记录|消息记录|发送文件|发送图片|transcri|translate|(?:voice|audio)[-_ ]?call|(?:speech|voice).to.text|(?:chat|message|msg)[-_ ]?(?:record|history)|send[-_ ]?(?:file|image|pic)/.test(names)) return ''
     if (/语音消息|发(?:送)?语音|录音|(?:^|\s)语音(?:$|\s)|(?:^|[\s_#-])(?:mic|microphone|voice|record)(?:$|[\s_-])/.test(names)) return 'mic'
     if (/表情|(?:^|[\s_#-])(?:emoji|emoticon|smile|face|expression)(?:$|[\s_-])/.test(names)) return 'emoji'
-    if (node.matches('[data-fq-part="send-button"],.send-btn-wrap,.send-button') || /^(?:发送|send)(?:\s|$)/.test(names.trim())) return 'send'
+    if (node.matches(sendSelector) || /^(?:发送|send)(?:\s|[（(]|$)/.test(names.trim())) return 'send'
     return ''
+  }
+
+  function nativeSend(shell) {
+    for (const item of shell.querySelectorAll(toolSelector)) {
+      if (item.closest('[data-tqq-enter],[data-tqq-attach],[data-tqq-tool="reserved"],[contenteditable],.expression-panel,.sticker-panel,.reply-element,.file-element,[role="dialog"],[hidden],[aria-hidden="true"]') ||
+          item.querySelector(toolSelector) || item.style.display==='none') continue
+      if (nativeTool(item)==='send') return item
+    }
   }
 
   // Keep the native unread action, including its accessible text and target.
@@ -3432,7 +4135,7 @@
   // the threshold doesn't remeasure the toolbar or write any jump styles.
   const jumpHistory=new Map()
   const jumpFooters=new WeakMap()
-  const bottomThreshold=8*96/2.54 // 8 CSS cm, independent of the chat viewport height.
+  const bottomThreshold=80 // ChatControllerView.updateScroller, measured from the latest message.
   function clearScrollDate(state) {
     const date=state.date
     if (!date) return
@@ -3484,7 +4187,7 @@
     requestAnimationFrame(()=>{
       if (state.date!==date || state.moving) return
       if (!date.fade) {
-        date.fade=pill.animate([{opacity:1},{opacity:0}],{delay:2000,duration:180,fill:'forwards'})
+        date.fade=pill.animate([{opacity:1},{opacity:0}],{delay:2000,duration:reduceMotion?.matches?0:200,easing:'ease-out',fill:'forwards'})
         date.fade.onfinish=()=>{
           if (state.date===date && date.fade.playState==='finished') clearScrollDate(state)
         }
@@ -3502,7 +4205,13 @@
   }
   function hideDown(state) {
     state.far=false
-    state.fallback?.remove()
+    if (state.fallback) {
+      if (jumpHistory.get(state.area)!==state) state.fallback.remove()
+      else {
+        state.fallback.inert=true
+        mark(state.fallback,'data-tqq-jump-ready',null)
+      }
+    }
     for (const slot of jumpOwners.values()) {
       if (slot.area!==state.area) continue
       for (const button of slot.buttons) if (button.dataset.tqqJump==='down') mark(button,'data-tqq-jump-ready',null)
@@ -3515,7 +4224,7 @@
     const reversed=returning && !state.returning
     state.top=top
     state.returning=returning
-    if (!h || !list.childElementCount || extent-h-top<=bottomThreshold) return false
+    if (!h || !list.childElementCount || extent-h-top<bottomThreshold) return false
     // The native virtualizer can leave a stale trailing spacer after a
     // refill. A visible final bubble wins over the old scroll height.
     const tail=lists.get(list)?.rows?.at(-1)?.el || list.lastElementChild
@@ -3532,6 +4241,11 @@
     return box.bottom>clip.bottom+1 || box.bottom<=clip.top
   }
   function checkDistance(area,port,scrolled=false) {
+    if (flight?.area===area) syncFlight()
+    if (pendingSend?.area===area) {
+      const current=currentList(area),data=lists.get(current)
+      if (data?.rows) matchSend(current,data)
+    }
     let state=jumpHistory.get(area)
     if (!state || state.port!==port || !state.list.isConnected) {
       const list=currentList(area)
@@ -3548,7 +4262,7 @@
         if (list!==port) state.resize.observe(list)
       }
     }
-    if (state.far && scrolled && port.scrollTop+port.clientHeight>=port.scrollHeight-bottomThreshold) hideDown(state)
+    if (state.far && scrolled && port.scrollTop+port.clientHeight>port.scrollHeight-bottomThreshold) hideDown(state)
     // A final geometry check must also invalidate a scroll frame already queued.
     if (!scrolled) state.last=null
     if (scrolled) state.moving=true
@@ -3561,6 +4275,8 @@
       const moving=state.moving
       state.moving=false
       const far=farFromEnd(state,scrolled)
+      const tail=!far && lists.get(state.list)?.rows?.findLast(r=>r.current)
+      state.tailPosition=tail && {el:tail.el,id:tail.id,top:tail.el.getBoundingClientRect().top}
       scrollDate(state,moving)
       if (state.far===far) return
       if (!far) return hideDown(state)
@@ -3584,6 +4300,7 @@
       })
       state.fallback=el
     }
+    state.fallback.inert=false
     if (!state.fallback.isConnected) state.area.append(state.fallback)
     return state.fallback
   }
@@ -3633,7 +4350,7 @@
         if (!chosen && state?.far) {
           const button=bottomControl(state)
           chosen={button,rect:button.getBoundingClientRect()}
-        } else state?.fallback?.remove()
+        } else if (chosen || mention) state?.fallback?.remove()
         for (const item of items) if (item!==chosen && item!==mention) mark(item.button,'data-tqq-jump-ready',null)
         if (!chosen && !mention) continue
         const box=area.getBoundingClientRect()
@@ -3862,20 +4579,24 @@
     const reserved=document.createElement('button')
     reserved.type='button'
     reserved.setAttribute('data-tqq-tool','reserved')
-    reserved.title='插件菜单'
+    reserved.title='TechnoPhobia 快捷菜单'
     reserved.setAttribute('aria-label',reserved.title)
+    reserved.setAttribute('aria-haspopup','dialog')
     reserved.addEventListener('click',event=>{
       event.stopPropagation()
       if (!reserved.isConnected || reserved.disabled || shell.dataset.tqqEnd!=='reserved') return
       reserved.dispatchEvent(new CustomEvent('telegraphium:reserved',{bubbles:true}))
     })
-    function open(show) {
+    let trayMotion
+    function open(show,event) {
+      trayMotion?.cancel()
       mark(shell,'data-tqq-tray',show?'open':null)
       toggle.setAttribute('aria-expanded',String(show))
       reserved.disabled=show
+      if (show) trayMotion=openAttachmentMenu(shell.querySelector('[data-tqq-tools]'),toggle,event)
     }
     open(false)
-    toggle.addEventListener('click',()=>open(!shell.hasAttribute('data-tqq-tray')))
+    toggle.addEventListener('click',event=>open(!shell.hasAttribute('data-tqq-tray'),event))
     shell.addEventListener('keydown',event=>{
       if(event.key==='Escape' && shell.hasAttribute('data-tqq-tray')) {
         open(false)
@@ -3897,7 +4618,29 @@
       marked=next
       syncInputParent(shell)
     }
-    const control='button,[role="button"],.icon-item,.send-button,[data-fq-part="send-button"]'
+    // Some Mac builds are keyboard-only. This control can forward one
+    // Enter only during an actual user click, never as an automatic retry.
+    const enter=document.createElement('button')
+    enter.type='button'
+    enter.title='发送'
+    enter.setAttribute('aria-label','发送')
+    enter.setAttribute('data-tqq-enter','')
+    enter.setAttribute('data-tqq-tool','send')
+    let composing=false
+    shell.addEventListener('compositionstart',()=>{composing=true},true)
+    shell.addEventListener('compositionend',()=>{composing=false},true)
+    enter.addEventListener('mousedown',event=>{if (event.button===0) event.preventDefault()})
+    enter.addEventListener('click',event=>{
+      if (!event.isTrusted || composing || !enter.isConnected || shell.dataset.tqqEnd!=='send' ||
+          shell.hasAttribute('data-tqq-tray') || nativeSend(shell)) return
+      const editor=shell.querySelector('[data-tqq-editor]')
+      if (!editor?.isContentEditable || !editor.getClientRects().length ||
+          (!firstGlyph(editor) && !editor.querySelector('img,video,[data-type="file"]'))) return
+      event.stopPropagation()
+      editor.focus({preventScroll:true})
+      editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true}))
+    })
+    const control=toolSelector
     function paint() {
       pending=false
       const bar=shell.querySelector('.chat-func-bar')
@@ -3915,9 +4658,11 @@
       const editorBox=dock && editor && branch(dock,editor)
       const toolBox=dock && bar && branch(dock,bar)
       if (!bar || !editor || !editorBox || !toolBox || editorBox===toolBox || editor.getAttribute('contenteditable')==='false') {
+        draftOrigins.delete(shell)
         const notice=muteNotice(shell)
         open(false)
         toggle.remove()
+        enter.remove()
         reserved.remove()
         if (notice) {
           const next=[[shell,'data-tqq-compose','muted'],[notice.child,'data-tqq-mute-label',notice.all?'all':'native'],...voice,...backgroundPath(shell)]
@@ -3937,7 +4682,7 @@
       }
       for (let parent=editor.parentElement;parent!==dock;parent=parent.parentElement) next.push([parent,'data-tqq-editor-wrap'])
       for (const item of dock.children) {
-        if (item!==toolBox && item!==editorBox && item!==toggle && item!==reserved && !item.matches('.expression-panel,.sticker-panel,[role="dialog"]')) {
+        if (item!==toolBox && item!==editorBox && item!==toggle && item!==reserved && item!==enter && !item.matches('.expression-panel,.sticker-panel,[role="dialog"]')) {
           next.push([item,'data-tqq-extra'])
         }
       }
@@ -3947,7 +4692,15 @@
       // group into the emoji slot just because its first icon is a smile.
       const kept=new Set([toolBox,bar])
       const found=new Set()
+      const send=nativeSend(shell)
+      if (send && dock.contains(send) && !bar.contains(send) && !editorBox.contains(send)) {
+        tools.unshift([send,'send'])
+        const outside=branch(dock,send)
+        const extra=next.findIndex(([node,k])=>node===outside && k==='data-tqq-extra')
+        if (extra>=0) next.splice(extra,1)
+      }
       for (const [item,kind] of tools) {
+        if (kind==='send' && item!==send) continue
         if (found.has(kind)) continue
         found.add(kind)
         next.push([item,'data-tqq-tool',kind])
@@ -3955,25 +4708,50 @@
       }
       for(const el of kept) next.push([el,'data-tqq-rail'])
       const rich=Array.from(shell.querySelectorAll('.reply-element,.reply-message__inner,.file-element,.quote,[data-fq-part="quote"],.ProseMirror img,.ProseMirror video,[data-type="file"]'))
-        .some(el=>!bar.contains(el) && !el.closest('[hidden],[aria-hidden="true"],.expression-panel,.sticker-panel,.exeditor-placeholder-container,.placeholder'))
+        .some(el=>{
+          if (bar.contains(el) || el.closest(draftDecoration+',.expression-panel,.sticker-panel') ||
+              el.style.display==='none' || el.style.visibility==='hidden') return false
+          if (el.matches('img[width="1"],img[height="1"]')) return false
+          return el.matches('img,video,.file-element,[data-type="file"]') ||
+            draftGlyph.test(el.textContent) || !!el.querySelector('img,video')
+        })
       if (rich) next.push([shell,'data-tqq-rich'])
       // Do not copy any draft text. A media draft also enables QQ's send control.
       const nodes=document.createTreeWalker(editor,NodeFilter.SHOW_TEXT)
       let draft=rich
       while(!draft && nodes.nextNode()) {
         const text=nodes.currentNode
-        draft=!!text.length && !text.parentElement.closest('.exeditor-placeholder-container,.placeholder,[aria-hidden="true"],[hidden]')
+        draft=draftGlyph.test(text.data) && !text.parentElement.closest(draftDecoration)
       }
       if (draft) {
         reserved.remove()
-        if (found.has('send')) next.push([shell,'data-tqq-end','send'])
+        if (!send && enter.parentElement!==dock) dock.append(enter)
+        if (send) enter.remove()
+        if (!send || found.has('send')) next.push([shell,'data-tqq-end','send'])
       } else {
+        enter.remove()
         if (reserved.parentElement!==dock) dock.append(reserved)
         next.push([shell,'data-tqq-empty'],[shell,'data-tqq-end','reserved'])
       }
       if (found.has('emoji')) next.push([shell,'data-tqq-smile'])
+      const previous=shell.dataset.tqqEnd
       apply(next)
+      changeSendTool(shell,previous)
       footer.bind()
+      const saved=draftOrigins.get(shell)
+      if (draft && !pendingSend && motionAllowed() && (saved?.editor!==editor || saved.cleared)) {
+        const source=sendSource(shell,editor)
+        if (source) draftOrigins.set(shell,source)
+      } else if (!draft && saved && !saved.cleared) {
+        saved.cleared=performance.now()
+        AbortSignal.timeout(1000).addEventListener('abort',()=>{
+          if (draftOrigins.get(shell)===saved) draftOrigins.delete(shell)
+        },{once:true})
+      }
+      if (!draft && pendingSend?.editor===editor) {
+        const list=currentList(pendingSend.area),state=lists.get(list)
+        if (state?.rows) matchSend(list,state)
+      }
     }
     function update() {
       if(pending) return
@@ -3997,7 +4775,7 @@
     if (searches.has(search)) return
     const owner=search.closest('.recent-contact,.contact')
     if (!owner) return
-    let results
+    let results,shown
     const flags=new MutationObserver(update)
     function update() {
       const next=search.querySelector(':scope > .search-content')
@@ -4006,8 +4784,19 @@
         results=next
         if (results) flags.observe(results,{attributes:true,attributeFilter:['hidden','aria-hidden','style']})
       }
-      const open=results && !results.hidden && results.getAttribute('aria-hidden')!=='true' && results.style.display!=='none'
+      const open=!!results && !results.hidden && results.getAttribute('aria-hidden')!=='true' && results.style.display!=='none'
       mark(owner,'data-tqq-search-open',open?'':null)
+      if (shown!==undefined && shown!==open && motionAllowed()) {
+        // PeersListController shows the result surface once, not per query.
+        if (open) {
+          motion(results,{opacity:[0,1]},{duration:250,easing:'ease-out'})
+          motion(results,{scale:[1.05,1],translate:['0 15px','0 0']},{duration:400,easing:searchCurve})
+        } else {
+          const rows=owner.querySelector(':scope > .list-toggler,:scope > .recent-contact-list,:scope > .contact-layout__content-area')
+          if (rows) motion(rows,{opacity:[0,1]},{duration:200,easing:'ease-out'})
+        }
+      }
+      shown=open
     }
     const observer=new MutationObserver(update)
     observer.observe(search,{childList:true})
@@ -4089,6 +4878,21 @@
 
 
   let desktop
+  const tabPages=new WeakMap()
+  function selectTab(rail,page) {
+    mark(rail,'data-tqq-nav-page',page)
+    const last=tabPages.get(rail)
+    if (last?.page===page) return
+    last?.animation?.cancel()
+    const tab={page}
+    tabPages.set(rail,tab)
+    if (!last || !motionAllowed() || !document.documentElement.hasAttribute('data-tqq-desktop')) return
+    const chat=page==='聊天'
+    const icon=rail.querySelector('[data-tqq-nav-caption="'+(chat?'所有聊天':'联系人')+'"]')
+    const frames=chat?37:35
+    if (icon) tab.animation=motion(icon,{maskPosition:['0% 0px','100% 0px']},
+      {duration:frames*1000/60,easing:'steps('+frames+', jump-none)',pseudoElement:'::before'})
+  }
   // Focus QQ's own search input. QQ still owns typing, results and Escape.
   document.addEventListener('keydown',event=>{
     if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.isComposing ||
@@ -4112,7 +4916,7 @@
     const page=aside?.querySelector('.recent-contact') ? '聊天' : '联系人'
     if (desktop && desktop.top===top) {
       mark(top,'data-tqq-page-name',page)
-      mark(desktop.rail,'data-tqq-nav-page',page)
+      if (desktop.aside===aside && aside) selectTab(desktop.rail,page)
     }
     if (desktop && desktop.aside===aside && desktop.top===top && desktop.profile===profile && desktop.rail===rail && desktop.controls===controls) return
     desktop?.dispose()
@@ -4177,7 +4981,7 @@
       }
     })
     mark(top,'data-tqq-page-name',page)
-    mark(rail,'data-tqq-nav-page',page)
+    selectTab(rail,page)
     mark(band,'data-tqq-window-band','')
     mark(aside,'data-tqq-window-list','')
     mark(controls,'data-tqq-window-controls','')
@@ -4287,6 +5091,10 @@
   findLists(document.documentElement)
   new MutationObserver(records => {
     if (!window.document?.documentElement) return
+    for (const [box,f] of textFlights) {
+      if (!box.isConnected || box.closest('[hidden],[aria-hidden="true"]') || !f.list.contains(box)) stopTextFlight(box,'消息节点已更换')
+    }
+    if (flight && (!flight.box.isConnected || flight.box.closest('[hidden],[aria-hidden="true"]'))) stopFlight()
     let layoutChanged=false
     const added=[]
     for (const record of records) {

@@ -1,5 +1,62 @@
 # telegraphium 更新记录
 
+## 0.4.50
+
+- 飞行期间持续核对 QQ 列表中的落点。收到消息、列表重新排版或虚拟占位改变时，旧消息从当前位置接着上移，新气泡随落点变化衔接，避免结束时才跳到新的高度。
+- 收信时优先测量原末行的实际位置变化，避免滚动数值未变时漏掉上移。同一次位移只处理一次。
+
+## 0.4.49
+
+- 发送纯文字时用实际正文与时间所在的区域计算落点，排除 QQ 外层留白。气泡返回列表时立即恢复原有间距，避免落地后再次向左滑动。
+- 统一普通文字、分段文字、带个性气泡装饰和「+1」按钮的文字排版。只在最后一段为时间预留一次空间，复读按钮仍可单独点击。
+
+## 0.4.48
+
+- 按 Telegram macOS 普通聊天的发送路径，气泡底从输入栏宽度向右收拢，正文从输入框首字起步，时间和回执贴住右侧。动画期间沿用 QQ 的真实消息和原有换行约束，避免列表裁掉飞行中的气泡。
+- 普通连发时，上一条先回到列表，再随旧消息一起上移。飞行中收到消息时，当前气泡按新落点衔接。蓝色发送键进入输入栏，空草稿仍显示四宫格。
+
+## 0.4.47
+
+- 在会话底部发送消息时，旧消息从原位减速上移，历时 200 毫秒。按发送前后的实际行位置计算距离，计入虚拟列表回收和多行输入框收起后腾出的空间。
+- 连发时，已落定的消息从屏幕上的当前位置继续上移，仍在飞行的文字气泡用 Telegram 原版的附加弹簧跟随。旧消息保持原有透明度。
+
+## 0.4.46
+
+- 发送文字时直接平移 QQ 已排版的气泡，从输入框首字位置出发。正文、时间、回执和气泡尾部使用同一套布局，取消按输入框宽度拉伸及落地时切换副本的步骤。
+- 快速连发时，每条消息各自完成动画。已有气泡随新消息上移时保持当前进度。图片发送、四宫格菜单和蓝色发送键沿用原来的行为。
+
+## 0.4.45
+
+- 空输入框右端的四宫格通过 `telegraphium:reserved` 打开已启用的 TechnoPhobia 六格快捷菜单。忽略零宽空字符、编辑器分隔图和无内容的引用占位。选快捷回复只填入草稿，清空后恢复菜单键。
+- 普通草稿优先显示 QQ 原生发送按钮，包括工具栏外的独立按钮。没有原按钮时显示蓝色发送键，只有用户点击才向可编辑输入框转交一次回车。脚本点击、输入法组字、展开工具栏和只读状态不转交。不会在发送失败后重试。
+- 收发动画兼容底部虚拟占位、前一条消息重新挂载、列表复用及正文延后出现。时间或发送状态晚到导致气泡变宽时，继续原来的动画。
+- 聊天窗口中按 Control + Option + Shift + F 可查看最近的收发动画状态，再按一次关闭。只在当前窗口保留固定状态说明，不记录消息、草稿、账号、群号或联系人。
+
+## 0.4.44
+
+- 参照 Telegram macOS 13.3.0 的 [文字发送](https://github.com/TelegramMessenger/telegram-macos/blob/a222b65213e869dcd4e630eac5c46a90d0a61039/packages/ChatUI/Sources/ChatUI/ChatTextSendFlight.swift) 和 [媒体发送](https://github.com/TelegramMessenger/telegram-macos/blob/a222b65213e869dcd4e630eac5c46a90d0a61039/packages/ChatUI/Sources/ChatUI/ChatMediaSendFlight.swift)，在底部发送普通文字或单张图片时，从真实输入区过渡到当前会话新增的外发气泡。横向 185 毫秒，纵向延后 70 毫秒启动。切换会话、发送失败、滚动阅读或开启减少动态效果时释放绘制层。
+- 进入发送状态时播放纸飞机动画。发送中的时钟两根指针分别用 1 秒和 6 秒转一圈。双勾仍表示 QQ 确认本机发送成功，不能据此判断已读。
+- 新出现的表情回应、回应选中背景、未读角标及提及图标按各自的状态变化播放。只更新数字时不重播。回到最新按钮按 80 像素阈值显示和淡出。滚动日期停留两秒后用 200 毫秒淡出。
+- 点击附件按钮时，菜单从点击位置展开。搜索结果首次打开时淡入并收拢。主导航选中“所有聊天”或“联系人”时播放一次 Telegram 原始图标动画，切群仍保留各行独立的选中背景。
+
+## 0.4.43
+
+- 恢复 Telegram macOS 13.3.0 普通双栏切群的行为。取消选中时清除旧行底色，新行的蓝色背景在原位用 200 毫秒淡入。中间行始终保持原样。首次渲染、行复用和摘要刷新不播放选中动画。
+- [ChatListRowView](https://github.com/TelegramMessenger/telegram-macos/blob/a222b65213e869dcd4e630eac5c46a90d0a61039/packages/ChatListUI/Sources/ChatListUI/ChatListRowView.swift#L1693-L1717) 每行单独维护选中背景。[行内位置更新](https://github.com/TelegramMessenger/telegram-macos/blob/a222b65213e869dcd4e630eac5c46a90d0a61039/packages/ChatListUI/Sources/ChatListUI/ChatListRowView.swift#L3028-L3038) 仅用于同一行的布局变化。移除 0.4.42 加入的跨行滑动和途经行变色。
+- [PeersListController](https://github.com/TelegramMessenger/telegram-macos/blob/a222b65213e869dcd4e630eac5c46a90d0a61039/packages/ChatListUI/Sources/ChatListUI/PeersListController.swift#L3546-L3550) 在普通双栏切换时使用 `.none`。顶栏头像、群名和成员数随 QQ 数据直接更新，移除切群时的缩放和推入。联系人标签的下划线和收发消息动效保留。
+
+## 0.4.42
+
+- 切换群聊时，左侧蓝色选中底板与顶栏头像、群名、成员数同步过渡。连续切换从画面上的当前位置继续。置顶区和普通区沿用 QQ 原有的头像、文字、未读角标和点击位置。
+- Telegram macOS 13.3.0 的 [ChatListRowView](https://github.com/TelegramMessenger/telegram-macos/blob/a222b65213e869dcd4e630eac5c46a90d0a61039/packages/ChatListUI/Sources/ChatListUI/ChatListRowView.swift#L1693-L1717) 在各行内淡入淡出底板，[位置动画](https://github.com/TelegramMessenger/telegram-macos/blob/a222b65213e869dcd4e630eac5c46a90d0a61039/packages/ChatListUI/Sources/ChatListUI/ChatListRowView.swift#L715-L733) 从当前显示的位置开始。ForgeQQ 将 [Telegram 标签指示器](https://github.com/TelegramMessenger/telegram-macos/blob/46a3378ec05122a2adddd6ba32e0419f6c770a26/packages/ChatListUI/Sources/ChatListUI/Loom/chatlist.folders.loom#L74) 的 200 毫秒减速移动用于跨行选中，并联动顶栏。
+- 联系人的“好友”和“群聊”共用一条滑动下划线。切换主导航时，选中的图标轻微回弹。滚动会话列表会结束选中动画，更新摘要、头像或成员数不会重新播放。支持系统“减少动态效果”。
+
+## 0.4.41
+
+- 参照 Telegram macOS 的 [HistoryMotionPlanner](https://github.com/TelegramMessenger/telegram-macos/blob/46a3378ec05122a2adddd6ba32e0419f6c770a26/packages/ChatHistoryPosition/Sources/ChatHistoryChanges/HistoryMotionPlanner.swift)，停在底部时，新消息用 200 毫秒上移淡入。自己发送的气泡从输入栏方向升起。QQ 自动跟到底部时，画面里的旧消息一起平移。
+- 首次加载、切换会话、上翻历史、行复用和回执更新不触发气泡入场。动画沿用 QQ 的滚动位置和发送状态。
+- 输入栏右侧图标按 [发送按钮的弹簧参数](https://github.com/TelegramMessenger/telegram-macos/blob/46a3378ec05122a2adddd6ba32e0419f6c770a26/packages/ChatUI/Sources/ChatUI/Loom/chat.input.send.view.loom) 缩放切换。附件栏和跳转按钮出现时淡入，表情回应按下时轻微放大。开启系统“减少动态效果”后停用这些动效。
+
 ## 0.4.40
 
 - 表情回应与正文左缘对齐。每项高 26 像素，图标 16 像素，数字用 13 像素常规字重，项间留 5 像素。多项可在窄窗口中换行。

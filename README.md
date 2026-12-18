@@ -28,6 +28,10 @@ ForgeQQ 已经[内置 telegraphium](https://github.com/0xb3he7c7/forgeQQ/tree/ma
 
 手动安装的版本优先于内置版。两者沿用同一个 ID `telegram-qq`。
 
+### 好友关系
+
+要在好友名片里显示添加时间、相识天数和共同群聊，请另外安装 [relations](relations/) 插件。它按需复用当前 QQ 账号的内置空间会话，向腾讯请求所选好友的关系信息。详情见[数据来源和边界](relations/README.md)。
+
 ### 窗口按钮
 
 截图里左上角的三个按钮由 [`mac-window`](mac-window/) 插件移到侧栏顶部。在「安装插件」里单独选择 `mac-window` 文件夹，启用后重启 QQ。切换到全屏或紧凑布局时，按钮会回到原位。

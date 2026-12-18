@@ -1,0 +1,80 @@
+/* A pair of ordinary rows under the native account number. */
+html[data-tqq-native] [data-tqq-profile-body="buddy"] [data-tqq-friendship] {
+  order:4;
+  flex:none;
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  padding:0 14px;
+  color:var(--tqq-ink);
+  background:var(--tqq-sheet,var(--tqq-paper));
+  font:400 14px/19px var(--tqq-type);
+  text-align:start;
+  -webkit-app-region:no-drag;
+  & > * { border-top:1px solid var(--tqq-peer-line,var(--tqq-hair)); }
+  & .tgr-date { padding:8px 0 9px; user-select:text; }
+  & .tgr-label, & .tgr-days, & .tgr-note, & .tgr-number {
+    color:var(--tqq-peer-caption,var(--tqq-meta));
+    font:400 13px/18px var(--tqq-type);
+  }
+  & .tgr-label { display:block; margin-bottom:2px; }
+  & .tgr-days { margin-inline-start:10px; white-space:nowrap; display:inline-block; }
+  & .tgr-summary, & .tgr-fallback, & li {
+    display:flex;
+    align-items:center;
+    gap:10px;
+    min-height:41px;
+    margin:0;
+    padding:0;
+    min-width:0;
+  }
+  & summary.tgr-summary {
+    list-style:none;
+    cursor:pointer;
+    &::-webkit-details-marker { display:none; }
+    &::after {
+      content:"";
+      width:6px;
+      height:6px;
+      border:solid var(--tqq-meta);
+      border-width:1.5px 1.5px 0 0;
+      margin-right:4px;
+      transform:rotate(45deg);
+    }
+    &:hover { color:var(--tqq-link); }
+  }
+  & details[open] summary::after { transform:rotate(135deg); }
+  & .tgr-count, & .tgr-number { margin-inline-start:auto; white-space:nowrap; }
+  & .tgr-count { color:var(--tqq-meta); font-variant-numeric:tabular-nums; }
+  & details .tgr-count { color:var(--tqq-link); }
+  & ul { list-style:none; margin:0; padding:0; }
+  & li {
+    padding:4px 0;
+    user-select:text;
+    box-sizing:border-box;
+    border-top:1px solid var(--tqq-peer-line,var(--tqq-hair));
+    overflow-wrap:anywhere;
+    &::before {
+      content:"";
+      width:28px;
+      height:28px;
+      flex:none;
+      border-radius:50%;
+      background:var(--tqq-accent) var(--tqq-group-icon) center / 22px 22px no-repeat;
+    }
+  }
+  & .tgr-note { padding-bottom:9px; }
+  & .tgr-fallback { color:var(--tqq-meta); font-size:13px; }
+  & button {
+    appearance:none;
+    background:transparent;
+    font:500 13px/20px var(--tqq-type);
+    color:var(--tqq-link);
+    margin-left:auto;
+    min-width:40px;
+    padding:6px 0;
+    border:none;
+    cursor:pointer;
+  }
+  & :is(summary,button):focus-visible { outline:2px solid var(--tqq-accent); outline-offset:-2px; border-radius:8px; }
+}

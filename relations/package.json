@@ -1,0 +1,11 @@
+{
+  "id": "telegraphium-relations",
+  "name": "telegraphium · 好友关系",
+  "version": "0.1.0",
+  "type": "plugin",
+  "description": "在联系人页查看添加好友时间、相识天数和共同群聊。仅为当前选中的好友向腾讯查询，不保存关系记录。",
+  "main": "main.cjs",
+  "renderer": ["renderer.js"],
+  "css": "relations.css",
+  "enabled": true
+}

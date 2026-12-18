@@ -118,7 +118,16 @@
     const fields=item.group?[['群备注','设置群聊备注'],['群介绍',item.description],['群成员',item.status]]:
       [['备注','设置好友备注'],['好友分组',item.node.closest('details').querySelector('summary').firstChild.textContent],
       ['签名',item.status.replace(/^\[.*?\]\s*/,'')||'未填写']]
-    for(const [label,value] of fields)line(content,label,value)
+    for(const [label,value] of fields){
+      const field=line(content,label,value)
+      if(label==='备注'||label==='群备注'){
+        const placeholder=document.createElement('span')
+        placeholder.className='remark__content placeholder-text'
+        placeholder.textContent=value
+        field.lastChild.replaceChildren(placeholder)
+        field.onclick=()=>feedback('编辑备注 · 离线演示')
+      }
+    }
     if(!item.group){
       for(const [cls,label,pics] of [['qq-zone','QQ空间',[3,5,2,4]],['photo_wall','精选照片',[1,2]]]){
         const album=document.createElement('div')
@@ -195,7 +204,7 @@
   }
   search.oninput=filter
   q('.add-btn').onclick=()=>feedback('添加联系人 · 离线演示')
-  q('.manager-shell button').onclick=()=>feedback('好友管理器 · 离线演示')
+  q('.manager-shell button').onclick=()=>feedback('列表管理 · 离线演示')
   tabs.forEach((tab,i)=>tab.onclick=()=>{
     tabs.forEach(el=>{el.classList.toggle('q-tab--active',el===tab);el.setAttribute('aria-selected',String(el===tab))})
     const next=i?groups:friends

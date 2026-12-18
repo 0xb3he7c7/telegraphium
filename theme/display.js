@@ -3728,7 +3728,23 @@
   // virtual rows or look at contact names, previews or request messages.
   const DIR = '.contact-layout,.contact-layout__left-area,.contact-layout__content-area,.contact-list,.friend-list,.sys-notify,.contact .tab-header,[data-fq-region="contact-list"]'
   const directories = new WeakSet()
-  const entries = new Map([['新朋友','friend'],['好友通知','friend'],['新群聊','group'],['群通知','group']])
+  const entries = new Map([['新朋友','friend'],['好友通知','friend'],['好友申请','friend'],
+    ['新群聊','group'],['群通知','group'],['群聊通知','group']])
+  const directoryNames = {friend:'好友申请',group:'群聊通知',manager:'列表管理'}
+  function directoryCaption(leaf, row, kind) {
+    const title=directoryNames[kind]
+    const previous=leaf.nodeValue.trim()
+    if (previous===title) return
+    // Keep the existing buttons and any unread badges. Only rename the
+    // literal fixed label and the corresponding accessible control name.
+    leaf.nodeValue=leaf.nodeValue.replace(previous,title)
+    for (let el=leaf.parentElement;el;el=el.parentElement) {
+      for (const attr of ['aria-label','title']) {
+        if (el.getAttribute(attr)===previous) el.setAttribute(attr,title)
+      }
+      if (el===row) break
+    }
+  }
   const profileRoots = '.contact-profile,.profile__body,.profile--body,.buddy-profile,.group-profile,.group-profile-card,.user-profile,.user-profile-card,[data-fq-region="profile"]'
   const excludes = '.contact-item,.contact-list .list-item,.friend-list .list-item,.q-collapse,.q-collapse-item,.sys-notify-card,.notification-item,.friend-item,.chat-msg-area,[contenteditable],input,textarea,[data-fq-part="name"],'+profileRoots
   const profileActions=new Map([
@@ -3774,6 +3790,21 @@
     select('zone')
     content.insertBefore(tabs,zone)
   }
+  function profilePlaceholders(card) {
+    const empty=/^(?:未填(?:写)?|未设置|暂无(?:签名|简介|介绍)?|[-—]{1,2})?$/
+    for (const row of card.querySelectorAll('.main-content > .title-bar')) {
+      const label=row.querySelector('.title-bar__header')?.textContent?.trim()
+      const value=row.querySelector('.title-bar__item')
+      if (!value) continue
+      const field=/^(?:备注|签名|个性签名|群介绍|群公告|群分类|我的本群昵称|个人简介|生日|所在地|年龄|性别)$/.test(label)
+      mark(value,'data-tqq-unknown',field && !value.childElementCount && empty.test(value.textContent.trim())?'':null)
+    }
+    for (const el of card.querySelectorAll('.main-content > .title-bar :is(.remark__content,.nick__content,.title-bar__content),.buddy-profile__tag')) {
+      const hasContent=el.querySelector('img,svg,video,canvas,input,textarea,[contenteditable],.icon,.emoji')
+      const missing=!hasContent && (el.classList.contains('placeholder-text') || empty.test(el.textContent.trim()))
+      mark(el,'data-tqq-unknown',missing?'':null)
+    }
+  }
   function paintProfile(right) {
     const profile=Array.from(right.querySelectorAll(profileRoots)).find(el=>
       !el.closest('[hidden],[aria-hidden="true"],[role="dialog"],.sys-notify,.notification-list,.q-popover,[style*="display: none"],[style*="display:none"]'))
@@ -3791,6 +3822,7 @@
     if (!profile) return
     const kind=card.querySelector(':scope > .buddy-profile') ? 'buddy' : card.querySelector(':scope > .group-profile') ? 'group' : ''
     mark(card,'data-tqq-profile-body',kind)
+    profilePlaceholders(card)
     if (kind==='buddy' || card.querySelector('[data-tqq-album-tabs]')) profileAlbums(card)
     // Only decorate existing QQ actions. Recycled buttons can change intent.
     for (const button of card.querySelectorAll('button,[role="button"],.q-button,[data-tqq-profile-action]')) {
@@ -3817,7 +3849,7 @@
     while (walker.nextNode()) {
       const leaf = walker.currentNode
       const title = leaf.nodeValue.trim()
-      if (title) visit(leaf.parentElement, title)
+      if (title) visit(leaf.parentElement, title, leaf)
     }
   }
 
@@ -3835,15 +3867,16 @@
     const nav = []
     const segments = []
     let selected = null
-    fixedLabels(left, (label, text) => {
-      if (!entries.has(text) && !['好友管理器','好友','群聊'].includes(text)) return
+    fixedLabels(left, (label, text, leaf) => {
+      if (!entries.has(text) && !['好友管理器','列表管理','好友','群聊'].includes(text)) return
       const control = label.closest(buttons)
       let row = control && left.contains(control) ? control : label
       if (row === left) return
-      if (text === '好友管理器') {
+      if (text === '好友管理器' || text === '列表管理') {
         const shell = row.parentElement
         if (shell && shell !== left && shell.childElementCount === 1 && shell.matches('[class*="manage"],[class*="manager"]')) row = shell
         mark(row, 'data-tqq-manager', '')
+        directoryCaption(leaf,row,'manager')
       } else if (entries.has(text)) {
         if (!control && label.matches('span,.title,.label,.text-ellipsis') && label.parentElement !== left && label.parentElement.childElementCount <= 3) row=label.parentElement
         const kind=entries.get(text)
@@ -3853,6 +3886,7 @@
         const outer = row.closest('.contact-notify-item,.notify-option-wrapper')
         if (outer && left.contains(outer)) row = outer
         mark(row,'data-tqq-entry',kind)
+        directoryCaption(leaf,row,kind)
         nav.push([row,kind])
         for (let node=label; node && node!==row; node=node.parentElement) {
           mark(node, 'data-tqq-entry-part', node===label && !node.childElementCount ? 'label' : 'line')
@@ -3876,12 +3910,13 @@
       const profile=paintProfile(right)
       const header = right.querySelector('.sys-notify__header,.sys-notify-header,.notification-header,.panel-header,.new-friend-header,.new-group-header,header')
       let kind = null
-      fixedLabels(profile ? null : header || right, (label, text) => {
+      fixedLabels(profile ? null : header || right, (label, text, leaf) => {
         if (kind || !entries.has(text)) return
         const part=header || label.closest('[class*="header"],[class*="top-bar"],.panel-title')
         if (part && right.contains(part)) {
           kind=entries.get(text)
           mark(part,'data-tqq-notice-header',kind)
+          directoryCaption(leaf,part,kind)
         }
       })
       const isFeed = !profile && (kind || right.matches('.sys-notify,.notification-list') || right.querySelector('.sys-notify,.sys-notify__container,.sys-notify-card,.new-friend,.new-group,[data-fq-region="notification-list"]'))

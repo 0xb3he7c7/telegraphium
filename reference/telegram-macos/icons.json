@@ -353,6 +353,13 @@
       "path": "Telegram-Mac/Assets.xcassets/Icon_NavigationBack.imageset/ic_back@2x.png",
       "originalSHA256": "683101aff193d6dc5d8827a71aa733661d67c15d59cf0bccf800b9a7fcbe1576",
       "packagedSHA256": "85b2b3a5d3e40580d3ad651c057ae9413cfb89a26f7896ce88ea9579ae3426aa"
+    },
+    {
+      "slot": "contact-management",
+      "name": "Icon_ChatActionEdit",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_ChatActionEdit.imageset/ic_editchat@2x.png",
+      "originalSHA256": "f6f512f6f8f3363ac4c4564aed9a51466eb886957fae47c96b8643706551ca40",
+      "packagedSHA256": "f6f512f6f8f3363ac4c4564aed9a51466eb886957fae47c96b8643706551ca40"
     }
   ],
   "animated": [

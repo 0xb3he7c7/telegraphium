@@ -58,6 +58,7 @@
   --tqq-name-cyan: #057689;
   --tqq-name-blue: #246cab;
   --tqq-name-pink: #b43978;
+  --tqq-compose-glyph: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABGdBTUEAALGPC/xhBQAAAqNJREFUaAXtWs9LVUEUfqWYqKBLSVBQLFy4dy0ujEAz7A/wDwiMXNUmElu6d+FadFeLKBLUtS0KDPyxDBFqEQguSq2+T2dwoPExM/fOzH1xDnyeueOZc853ztz75nmt1USkAlIBqYBUQCogFZAKSAW8KtDlZd3AxreR+0fgDJhtYB7Oqc/B8o/CB+dVDWjYg5xngBvAMvALuAf8l8JtvA+wsy8Akh4AoguDLAEHwG9Ab62i+gi+RgGbmGQZh53tthmWPTcFh8dAUXLXrV+0JGwjO2GxqzvF7eArfViwA3SohXvq+lxdF1U/4GAeODQckewmMKjmTqGngTfqOqriQ0J35lnUSJfOS+lskTy/KMK7RZw4rrWRnXRcW5oZP+TZ4bXSPNod2ch637N2136zejuv+i3zsraRTd5ZnXFswpUiS9IxCVeObEzCrmQXkMRXYIzJpJAYHXYlS34/Aeawwgtfuem7III9yW4C5qHiEa5fAzZpUZNBuQctsmUROOdLNjDM1bKchJOTJe1chLOQzUWYZDcA13uWeZYmqTusyd5RDPitp94DqjSi2lFKwtnJknQqwq2ItQ5k6yzJUlIRfoxYQxcRa7Xk21jFvVApCPOg8EQF/Qb9ALjuUKHM4qkUhEeRPo+DTwH+4e8tkE2aE0R+jxj9AM+/2SUF4UoQ1ZVOsaV1rEpoIVyJNkRMQjocsbiVcB3SYZ6UKO2XKunPW0a0E2PsPAwhvK28j0B3Okcqx/C+4eazMY46fA7v/GwltoBhILa0IcBD4DvAuNxl+myOYVzhtvoEaNI59Ku4FP/13ospft1LTZavZF8CTUCQhLwfNgON44L38l0g5Hlg+qo35hbmf+u8A1K8tayXi/xOKiAVkApIBaQCUgGpgFRAKsAK/AUxl/Tr6uiU+AAAAABJRU5ErkJggg==");
   --tqq-type: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
 }
 
@@ -5969,7 +5970,7 @@ body .two-col-layout__aside .recent-contact :is(.recent-contact-list,.list-toggl
           inset: 7px;
           pointer-events: none;
           background: currentColor;
-          mask: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABGdBTUEAALGPC/xhBQAAAqNJREFUaAXtWs9LVUEUfqWYqKBLSVBQLFy4dy0ujEAz7A/wDwiMXNUmElu6d+FadFeLKBLUtS0KDPyxDBFqEQguSq2+T2dwoPExM/fOzH1xDnyeueOZc853ztz75nmt1USkAlIBqYBUQCogFZAKSAW8KtDlZd3AxreR+0fgDJhtYB7Oqc/B8o/CB+dVDWjYg5xngBvAMvALuAf8l8JtvA+wsy8Akh4AoguDLAEHwG9Ab62i+gi+RgGbmGQZh53tthmWPTcFh8dAUXLXrV+0JGwjO2GxqzvF7eArfViwA3SohXvq+lxdF1U/4GAeODQckewmMKjmTqGngTfqOqriQ0J35lnUSJfOS+lskTy/KMK7RZw4rrWRnXRcW5oZP+TZ4bXSPNod2ch637N2136zejuv+i3zsraRTd5ZnXFswpUiS9IxCVeObEzCrmQXkMRXYIzJpJAYHXYlS34/Aeawwgtfuem7III9yW4C5qHiEa5fAzZpUZNBuQctsmUROOdLNjDM1bKchJOTJe1chLOQzUWYZDcA13uWeZYmqTusyd5RDPitp94DqjSi2lFKwtnJknQqwq2ItQ5k6yzJUlIRfoxYQxcRa7Xk21jFvVApCPOg8EQF/Qb9ALjuUKHM4qkUhEeRPo+DTwH+4e8tkE2aE0R+jxj9AM+/2SUF4UoQ1ZVOsaV1rEpoIVyJNkRMQjocsbiVcB3SYZ6UKO2XKunPW0a0E2PsPAwhvK28j0B3Okcqx/C+4eazMY46fA7v/GwltoBhILa0IcBD4DvAuNxl+myOYVzhtvoEaNI59Ku4FP/13ospft1LTZavZF8CTUCQhLwfNgON44L38l0g5Hlg+qo35hbmf+u8A1K8tayXi/xOKiAVkApIBaQCUgGpgFRAKsAK/AUxl/Tr6uiU+AAAAABJRU5ErkJggg==") center/30px 30px no-repeat;
+          mask:var(--tqq-compose-glyph) center / contain no-repeat;
         }
       }
       & .main-search {
@@ -6292,7 +6293,8 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-side="contacts"] {
     grid-template-columns:minmax(0,1fr) auto;
     grid-template-rows:auto minmax(0,1fr);
     min-height:0;
-    flex:1 1 auto;
+    flex:1 1 0 !important;
+    overflow:hidden;
     & > .contact-management-entrance {
       grid-area:1 / 2;
       width:auto !important;
@@ -6313,8 +6315,32 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-side="contacts"] {
     & > .tab {
       grid-area:2 / 1 / auto / -1;
       height:100% !important;
-      min-height:0;
-      & > .tab-content { flex:1; min-height:0; height:auto !important; }
+      min-height:0 !important;
+      display:flex;
+      flex-direction:column;
+      & > .tab-header { flex:none; }
+      & > .tab-content {
+        position:relative;
+        flex:1 1 0 !important;
+        min-height:0 !important;
+        height:0 !important;
+        & > .tab-content__container {
+          min-height:0 !important;
+          height:100% !important;
+          max-height:100% !important;
+          overflow-y:auto !important;
+          &:has(> .q-scroll-view) { overflow:hidden !important; }
+          & > .q-scroll-view {
+            height:100% !important;
+            max-height:100% !important;
+            min-height:0 !important;
+            overflow-y:auto !important;
+            scrollbar-width:thin;
+            scrollbar-color:color-mix(in srgb,var(--tqq-meta) 45%,transparent) transparent;
+            -webkit-app-region:no-drag;
+          }
+        }
+      }
     }
   }
   & .q-collapse-item__header .contact-list__catalog {
@@ -6612,6 +6638,12 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-profile-pane] {
       }
       &:active:not(:disabled,[aria-disabled="true"]) { opacity:.8; }
       &:is(:disabled,[aria-disabled="true"]) { opacity:.48; }
+      &[data-tqq-profile-action="edit"]::after {
+        top:12px;
+        width:30px;
+        height:30px;
+        mask:var(--tqq-compose-glyph) center / contain no-repeat;
+      }
       &[data-tqq-profile-action="back"] {
         position:absolute;
         top:12px;
@@ -6814,20 +6846,65 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-profile-pane] {
       & :is(.buddy-profile__online-text,span) { color:inherit !important; font:inherit !important; }
       & .icon { width:15px !important; height:15px !important; background-size:contain; }
     }
+    /* Use the real like control in the same action row. Both the counter
+       and QQ's per-day badge stay attached to the original click target. */
+    &[data-tqq-profile-body="buddy"]:has(.buddy-like-btn):has(> .buddy-profile__footer > [data-tqq-profile-action]) {
+      flex-flow:row wrap !important;
+      align-items:flex-start !important;
+      justify-content:center !important;
+      gap:0 clamp(4px,calc((100% - 222px)/2),22px) !important;
+      &:has(> .buddy-profile__footer > :nth-child(3 of [data-tqq-profile-action]:not([hidden]))) {
+        --tqq-action-width:clamp(54px,calc((100% - 30px)/4),74px);
+        column-gap:10px !important;
+      }
+      & .buddy-profile__info-name-wrap, & .buddy-profile__info-online {
+        flex:0 0 100% !important;
+        max-width:100% !important;
+        justify-content:center !important;
+      }
+      & > .buddy-profile__footer { display:contents !important; }
+      & > .buddy-profile__footer > [data-tqq-profile-action], & .buddy-like-btn {
+        order:3;
+        flex:none !important;
+        margin:18px 0 21px !important;
+      }
+    }
     & .buddy-like-btn {
-      position:absolute !important;
-      inset:12px 14px auto auto !important;
-      z-index:2;
-      min-width:40px;
-      min-height:40px;
-      padding:3px 6px !important;
+      order:3;
+      display:flex;
+      flex-flow:column nowrap;
+      align-items:center;
+      justify-content:flex-start;
+      position:relative !important;
+      inset:auto !important;
+      width:var(--tqq-action-width,74px) !important;
+      height:78px !important;
+      min-width:0 !important;
+      padding:0 !important;
+      gap:6px;
       box-sizing:border-box;
       color:var(--tqq-ink) !important;
-      background:var(--tqq-peer-button) !important;
-      box-shadow:var(--tqq-peer-rim);
-      border-radius:24px;
+      background:transparent !important;
       -webkit-app-region:no-drag;
-      & .total-likes { font:500 10px/12px var(--tqq-type) !important; height:auto !important; color:inherit !important; }
+      & .like-button-wrapper {
+        display:grid !important;
+        place-items:center;
+        width:54px !important;
+        height:54px !important;
+        flex:none;
+        border-radius:50%;
+        background:var(--tqq-peer-button) !important;
+        box-shadow:var(--tqq-peer-rim);
+        & :is(.q-icon,svg) { width:22px !important; height:22px !important; }
+      }
+      & .total-likes {
+        margin:0 !important;
+        font:400 13px/18px var(--tqq-type) !important;
+        height:18px !important;
+        color:inherit !important;
+        text-align:center;
+        white-space:nowrap;
+      }
     }
     & > .group-profile, & .group-profile :is(.profile__header,.info-wrapper,.profile__info) {
       display:flex !important;
@@ -6920,7 +6997,32 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-profile-pane] {
       margin:0 !important;
       background:var(--tqq-sheet);
       color:var(--tqq-meta);
-      & .privilege-icons { width:auto; margin:0 0 0 auto; }
+      &:has(.qq-level-wrapper,.privilege-icons) {
+        gap:4px 8px;
+        justify-content:flex-end;
+        & .qq-level-wrapper { width:auto !important; margin:0 !important; }
+      }
+      & .privilege-icons {
+        display:flex;
+        flex-wrap:wrap;
+        align-items:center;
+        width:auto;
+        max-width:100%;
+        margin:0;
+        & .privilege-icons-item:is(.disabled,.inactive,.gray),
+        & > :is(.privilege-icons-item,[aria-label="特权图标"]):has(img:is(
+            [src*="/gray_" i],[src*="/grey_" i],[src*="_gray." i],[src*="_grey." i])) {
+          display:none !important;
+        }
+        &:empty { display:none !important; }
+      }
+      /* One built-in disabled badge has a static asset key instead of
+         gray_N.png. QQ may expose it via an image label or a CDN path. */
+      & .privilege-icons > :has(img:is([src*="6b32592d-8f6a-4c83-9cf4-da25291f66eb" i],
+          [alt*="6b32592d-8f6a-4c83-9cf4-da25291f66eb" i],[aria-label*="6b32592d-8f6a-4c83-9cf4-da25291f66eb" i])),
+      & .privilege-icons > [aria-label="特权图标"]:not(:has(img:is([src*="light" i],[src*="level" i]))) {
+        display:none !important;
+      }
     }
     @container (min-width:580px) {
       & .buddy-profile__details:has(> .buddy-profile__tag + .buddy-profile__details-item) {
@@ -7011,10 +7113,43 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-profile-pane] {
       background:var(--tqq-sheet);
       &:not(:has(~ .title-bar)) { border-radius:0 0 26px 26px; }
     }
-    &[data-tqq-profile-body="group"] .main-content > .title-bar:first-child {
+    &[data-tqq-profile-body="group"] .main-content > :nth-child(1 of .title-bar) {
       border-top-left-radius:26px;
       border-top-right-radius:26px;
       &::before { display:none; }
+    }
+    &[data-tqq-profile-body="group"] .main-content > .group-profile__tag-group {
+      &:not(:has(> .group-profile__tag)) { display:none !important; }
+      &:has(> .group-profile__tag) {
+        display:flex;
+        flex-wrap:wrap;
+        align-items:center;
+        box-sizing:border-box;
+        width:100% !important;
+        height:auto !important;
+        gap:6px;
+        margin:0 !important;
+        padding:12px 14px 10px !important;
+        border-radius:26px 26px 0 0;
+        background:var(--tqq-sheet);
+        & > .group-profile__tag {
+          max-width:100%;
+          box-sizing:border-box;
+          height:auto !important;
+          margin:0 !important;
+          padding:3px 10px !important;
+          border-radius:14px !important;
+          font:500 12px/18px var(--tqq-type) !important;
+          overflow-wrap:anywhere;
+          color:var(--tqq-link) !important;
+          background:color-mix(in srgb,var(--tqq-accent) 10%,transparent) !important;
+        }
+        & + .title-bar {
+          border-top-left-radius:0;
+          border-top-right-radius:0;
+          &::before { display:block; }
+        }
+      }
     }
     & :is(.qq-zone,.photo_wall) {
       margin:16px 0 0 !important;

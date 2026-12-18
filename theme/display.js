@@ -3734,6 +3734,7 @@
   const profileActions=new Map([
     ['发消息','message'],['发送消息','message'],['进入群聊','message'],['进入聊天','message'],
     ['发送群聊消息','message'],['分享群聊资料卡','share'],['音视频通话','call'],
+    ['编辑资料','edit'],['编辑个人资料','edit'],['修改资料','edit'],
     ['语音通话','call'],['语音电话','call'],['呼叫','call'],['视频通话','video'],['视频电话','video'],
     ['静音','mute'],['开启消息免打扰','mute'],['取消静音','unmute'],['关闭消息免打扰','unmute'],
     ['搜索','search'],['搜索聊天记录','search'],['查找聊天记录','search'],['返回','back'],

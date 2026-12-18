@@ -80,7 +80,16 @@
     find('.nick-text,.profile__info-name').textContent=item.name
     find('.uin-box,.profile__info-uin').textContent=(item.group?'群号 ':'QQ ')+item.number
     if(!item.group)find('.buddy-profile__online-text').textContent=item.status.match(/^\[(.*?)\]/)?.[1].replace(/^[🟢📖🚫]/u,'')||item.status
-    const actions=item.group?['分享','发消息']:['分享','音视频通话','发消息']
+    const self=item.name==='小满'
+    if(self){
+      const like=document.createElement('button')
+      like.className='q-like-button buddy-like-btn'
+      like.setAttribute('aria-label','点赞')
+      like.innerHTML='<span class="like-button-wrapper"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M7 21H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h3m0 12V9l5-7c2 0 3 1 3 3l-1 4h5a3 3 0 0 1 3 3l-2 7a3 3 0 0 1-3 2Z"/></svg></span><span class="total-likes">128</span>'
+      like.onclick=()=>feedback('点赞 · 离线演示')
+      find('.buddy-profile__actions').append(like)
+    }
+    const actions=item.group?['分享','发消息']:self?['编辑资料','发消息']:['分享','音视频通话','发消息']
     for(const label of actions){
       const button=document.createElement('button')
       button.className='q-button'
@@ -91,6 +100,12 @@
       find('.'+profile+'__footer').append(button)
     }
     const content=find('.main-content')
+    if(item.group && item.name===groupData[0][0]){
+      const tags=document.createElement('div')
+      tags.className='group-profile__tag-group'
+      tags.innerHTML='<span class="group-profile__tag">摄影</span><span class="group-profile__tag">户外活动</span>'
+      content.append(tags)
+    }
     function line(parent,label,value){
       const field=document.createElement('div')
       field.className='title-bar'

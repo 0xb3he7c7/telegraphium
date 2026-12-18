@@ -1,7 +1,7 @@
 {
   "id": "telegram-qq",
   "name": "telegraphium",
-  "version": "0.4.56",
+  "version": "0.4.57",
   "type": "theme",
   "description": "Telegram macOS 风格的聊天、联系人列表、好友与群资料和通知。空输入框四宫格打开 TechnoPhobia 快捷菜单。可见群缺图且有明确发言人 QQ 号时才向腾讯补图。",
   "main": false,

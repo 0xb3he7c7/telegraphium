@@ -39,88 +39,88 @@
       trigger.setAttribute('aria-current',String(entry===node))
     }
   }
+  // Mac QQ nests the avatar and info below an extra container. A virtual
+  // row's declared height belongs to the host, not to the theme.
+  for(const item of rows){
+    const node=item.node,portrait=node.querySelector('.avatar-native')
+    const name=node.querySelector('b'),summary=node.querySelector('small')
+    const box=document.createElement('div')
+    box.className='list-item__container'
+    box.innerHTML='<div class="list-item__content"><div class="list-item__avatar"></div><div class="list-item__info">'+
+      '<div class="list-item__title"><div class="main-info text-ellipsis"></div></div>'+
+      '<div class="list-item__summary"><div class="summary-main text-ellipsis"></div></div></div></div>'
+    portrait.classList.add('avatar')
+    box.querySelector('.list-item__avatar').append(portrait)
+    box.querySelector('.main-info').append(name)
+    box.querySelector('.summary-main').append(summary)
+    node.replaceChildren(box)
+    node.style.height='60px'
+    node.parentElement.classList.add('viewport-list__inner')
+  }
   function showProfile(item) {
     select(item.node)
     const pane=document.createElement('section')
-    pane.className='contact-profile'
-    pane.style.height='100%'
-    pane.innerHTML='<article class="profile__body"><button aria-label="返回"></button><div class="profile__header"><div class="profile__avatar"></div>'+
-      '<div class="profile__name"></div><div class="profile__status"></div></div>'+
-      '<div class="profile__actions"></div><div class="profile__details"></div></article>'
+    pane.className='contact-layout__right-area'
+    const profile=item.group?'group-profile':'buddy-profile'
+    const header=item.group?
+      '<div class="profile__header"><div class="info-wrapper"><div class="avatar"></div><div class="profile__info">'+
+      '<div class="profile__info-title-stack"><span class="profile__info-name"></span></div><div class="profile__info-uin"></div></div></div></div>':
+      '<div class="info-wrapper"><div><div class="avatar"></div></div><div class="buddy-profile__info">'+
+      '<div class="buddy-profile__info-name-wrap"><div class="buddy-profile__info-name-line"><div class="q-tooltips">'+
+      '<div class="buddy-profile__info-name"><span class="nick-text"></span></div></div></div></div>'+
+      '<div class="buddy-profile__info-uin"><span class="uin-box"></span></div></div></div>'+
+      '<div class="buddy-profile__actions"><div class="buddy-profile__info-online"><span class="buddy-profile__online-text"></span></div></div>'
+    const details=item.group?'<div class="q-scroll-view main-content"></div>':
+      '<div class="buddy-profile__details"><div class="main-container"><div class="q-scroll-view main-content"></div></div></div>'
+    pane.innerHTML='<div class="contact-profile"><div class="contact-profile"><div class="profile"><div class="'+
+      (item.group?'profile--body':'profile__body')+'"><div class="'+profile+' flex-fixed">'+header+'</div>'+
+      '<div class="q-divider__horizontal"></div>'+details+'<div class="'+profile+'__footer flex-fixed"></div></div></div></div></div>'
     const find=s=>pane.querySelector(s)
-    find('[aria-label="返回"]').onclick=()=>inbox[item.group?1:0].click()
-    find('.profile__avatar').append(item.node.querySelector('img,.avatar-native').cloneNode(true))
-    find('.profile__name').textContent=item.name
-    const state=find('.profile__status')
-    state.textContent=item.group?item.status:item.status.match(/^\[(.*?)\]/)?.[1].replace(/^[🟢📖🚫]/u,'')||item.status
-    if(state.textContent.includes('在线'))state.classList.add('online')
-    if(item.name==='小满'){
-      const music=document.createElement('div'),badge=document.createElement('div')
-      music.className='profile__music'
-      music.textContent='♫ 海边来信 · 旅行日记'
-      badge.className='profile__badge'
-      badge.textContent='等级 LV 42'
-      find('.profile__header').append(music,badge)
-    }
-    const actions=item.group?['进入群聊','邀请成员','分享','更多']:
-      item.name==='小满'?['呼叫','静音','搜索','更多']:['发消息','语音通话','视频通话','更多']
+    find('.avatar').append(item.node.querySelector('img,.avatar-native').cloneNode(true))
+    find('.nick-text,.profile__info-name').textContent=item.name
+    find('.uin-box,.profile__info-uin').textContent=(item.group?'群号 ':'QQ ')+item.number
+    if(!item.group)find('.buddy-profile__online-text').textContent=item.status.match(/^\[(.*?)\]/)?.[1].replace(/^[🟢📖🚫]/u,'')||item.status
+    const actions=item.group?['分享','发消息']:['分享','音视频通话','发消息']
     for(const label of actions){
       const button=document.createElement('button')
-      button.textContent=label
-      button.onclick=()=>{
-        if(label==='静音')button.textContent=button.textContent==='静音'?'取消静音':'静音'
-        feedback(label+' · 离线演示')
-      }
-      find('.profile__actions').append(button)
-    }
-    const details=item.group?[['群号',item.number],['群介绍',item.description]]:
-      [['QQ 号',item.number],['个性签名',item.status.replace(/^\[.*?\]\s*/,'')||'未填写']]
-    for(const [label,value] of details){
-      const field=document.createElement('div')
-      field.className='profile__field'
-      field.innerHTML='<div class="label"></div><div class="value"></div>'
-      field.firstElementChild.textContent=label
-      field.lastElementChild.textContent=value
-      find('.profile__details').append(field)
-    }
-    // Exercise optional sections with fixture data only. The runtime never
-    // inserts contact controls, collects membership or opens a conversation.
-    const section=cls=>{
-      const node=document.createElement('div')
-      node.className=cls
-      find('.profile__body').append(node)
-      return node
-    }
-    const settings=section('profile__settings')
-    for(const label of item.group?['我的群昵称','群消息设置']:['修改备注','好友分组']){
-      const button=document.createElement('button')
-      button.textContent=label
+      button.className='q-button'
+      if(item.group)button.setAttribute('aria-label',label==='分享'?'分享群聊资料卡':'发送群聊消息')
+      button.innerHTML='<span class="q-button__slot-warp"></span>'
+      button.firstElementChild.textContent=label
       button.onclick=()=>feedback(label+' · 离线演示')
-      settings.append(button)
+      find('.'+profile+'__footer').append(button)
     }
-    const relatedTabs=section('profile__tabs')
-    relatedTabs.setAttribute('role','tablist')
-    const list=section(item.group?'profile__members':'profile__groups')
-    const related=rows.filter(row=>item.group?!row.group&&row.node.querySelector('img'):row.group)
-    for(const label of item.group?['群成员','管理员']:['共同群聊','共同好友']){
-      const tab=document.createElement('button')
-      tab.setAttribute('role','tab')
-      tab.textContent=label
-      tab.onclick=()=>{
-        for(const el of relatedTabs.children)el.setAttribute('aria-selected',String(el===tab))
-        const peers=tab===relatedTabs.firstChild?related:item.group?related.slice(0,1):
-          rows.filter(r=>!r.group&&r!==item&&r.node.querySelector('img')).slice(0,2)
-        list.replaceChildren()
-        for(const peer of peers){
-          const row=document.createElement('button')
-          row.append(peer.node.querySelector('img').cloneNode(),peer.name)
-          row.onclick=()=>{tabs[peer.group?1:0].click();showProfile(peer)}
-          list.append(row)
+    const content=find('.main-content')
+    function line(parent,label,value){
+      const field=document.createElement('div')
+      field.className='title-bar'
+      field.innerHTML='<div class="title-bar__header"><div></div></div><div class="title-bar__item"></div>'
+      field.firstChild.firstChild.textContent=label
+      field.lastChild.textContent=value
+      parent.append(field)
+      return field
+    }
+    const fields=item.group?[['群备注','设置群聊备注'],['群介绍',item.description],['群成员',item.status]]:
+      [['备注','设置好友备注'],['好友分组',item.node.closest('details').querySelector('summary').firstChild.textContent],
+      ['签名',item.status.replace(/^\[.*?\]\s*/,'')||'未填写']]
+    for(const [label,value] of fields)line(content,label,value)
+    if(!item.group){
+      for(const [cls,label,pics] of [['qq-zone','QQ空间',[3,5,2,4]],['photo_wall','精选照片',[1,2]]]){
+        const album=document.createElement('div')
+        album.className=cls
+        line(album,label,'›').onclick=()=>feedback(label+' · 离线演示')
+        const wall=document.createElement('div')
+        wall.className='photo-wall'
+        for(const i of pics){
+          const photo=pictures[i].cloneNode()
+          photo.className='photo-wall-item'
+          photo.onclick=()=>feedback('查看图片 · 离线演示')
+          wall.append(photo)
         }
+        album.append(wall)
+        content.append(album)
       }
-      relatedTabs.append(tab)
     }
-    relatedTabs.firstChild.click()
     right.replaceChildren(pane)
   }
   let timer

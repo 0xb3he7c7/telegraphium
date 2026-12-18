@@ -3729,39 +3729,78 @@
   const DIR = '.contact-layout,.contact-layout__left-area,.contact-layout__content-area,.contact-list,.friend-list,.sys-notify,.contact .tab-header,[data-fq-region="contact-list"]'
   const directories = new WeakSet()
   const entries = new Map([['新朋友','friend'],['好友通知','friend'],['新群聊','group'],['群通知','group']])
-  const profileRoots = '.contact-profile,.profile__body,.buddy-profile,.group-profile,.group-profile-card,.user-profile,.user-profile-card,[data-fq-region="profile"]'
+  const profileRoots = '.contact-profile,.profile__body,.profile--body,.buddy-profile,.group-profile,.group-profile-card,.user-profile,.user-profile-card,[data-fq-region="profile"]'
   const excludes = '.contact-item,.contact-list .list-item,.friend-list .list-item,.q-collapse,.q-collapse-item,.sys-notify-card,.notification-item,.friend-item,.chat-msg-area,[contenteditable],input,textarea,[data-fq-part="name"],'+profileRoots
   const profileActions=new Map([
     ['发消息','message'],['发送消息','message'],['进入群聊','message'],['进入聊天','message'],
+    ['发送群聊消息','message'],['分享群聊资料卡','share'],['音视频通话','call'],
     ['语音通话','call'],['语音电话','call'],['呼叫','call'],['视频通话','video'],['视频电话','video'],
     ['静音','mute'],['开启消息免打扰','mute'],['取消静音','unmute'],['关闭消息免打扰','unmute'],
     ['搜索','search'],['搜索聊天记录','search'],['查找聊天记录','search'],['返回','back'],
     ['邀请加群','invite'],['邀请成员','invite'],['添加成员','invite'],
     ['分享','share'],['分享名片','share'],['更多','more'],['更多操作','more']
   ])
+  // QQ exposes two distinct photo walls. Filter those same panels and keep
+  // their native photo, red-dot and open-space targets intact.
+  function profileAlbums(card) {
+    const content=card.querySelector('.buddy-profile__details .main-content')
+    const zone=content?.querySelector(':scope > .qq-zone')
+    const photos=content?.querySelector(':scope > .photo_wall')
+    const old=card.querySelector('[data-tqq-album-tabs]')
+    if (!zone?.querySelector('.photo-wall-item') || !photos?.querySelector('.photo-wall-item')) {
+      old?.remove()
+      content?.removeAttribute('data-tqq-album')
+      return
+    }
+    if (old?.parentElement===content) return
+    old?.remove()
+    const tabs=document.createElement('div')
+    tabs.setAttribute('data-tqq-album-tabs','')
+    tabs.setAttribute('role','group')
+    tabs.setAttribute('aria-label','资料照片')
+    function select(key) {
+      mark(content,'data-tqq-album',key)
+      for (const item of tabs.children) mark(item,'aria-pressed',String(item.dataset.album===key))
+    }
+    for (const [key,label] of [['zone','空间动态'],['photos','精选照片']]) {
+      const button=document.createElement('button')
+      button.type='button'
+      button.dataset.album=key
+      button.textContent=label
+      button.addEventListener('click',e=>{ e.stopPropagation(); select(key) })
+      tabs.append(button)
+    }
+    select('zone')
+    content.insertBefore(tabs,zone)
+  }
   function paintProfile(right) {
     const profile=Array.from(right.querySelectorAll(profileRoots)).find(el=>
       !el.closest('[hidden],[aria-hidden="true"],[role="dialog"],.sys-notify,.notification-list,.q-popover,[style*="display: none"],[style*="display:none"]'))
     // The contact header and footer can be siblings of the body in QQ.
-    const body=profile?.querySelector('.profile__body')
+    const body=profile?.querySelector('.profile__body,.profile--body')
     const card=body && !profile.querySelector(':scope > :is(.profile__header,.profile__head,.profile__actions,.profile__footer)') ? body : profile
     const previous=right.querySelector('[data-tqq-profile-body]')
     if (previous && previous!==card) {
       previous.removeAttribute('data-tqq-profile-body')
+      previous.querySelector('[data-tqq-album-tabs]')?.remove()
+      previous.querySelector('[data-tqq-album]')?.removeAttribute('data-tqq-album')
       for (const button of previous.querySelectorAll('[data-tqq-profile-action]')) button.removeAttribute('data-tqq-profile-action')
     }
     mark(right,'data-tqq-profile-pane',profile ? '' : null)
     if (!profile) return
-    mark(card,'data-tqq-profile-body','')
+    const kind=card.querySelector(':scope > .buddy-profile') ? 'buddy' : card.querySelector(':scope > .group-profile') ? 'group' : ''
+    mark(card,'data-tqq-profile-body',kind)
+    if (kind==='buddy' || card.querySelector('[data-tqq-album-tabs]')) profileAlbums(card)
     // Only decorate existing QQ actions. Recycled buttons can change intent.
     for (const button of card.querySelectorAll('button,[role="button"],.q-button,[data-tqq-profile-action]')) {
-      if (button.closest('[role="dialog"],[role="menu"],[role="tablist"],.list-item,.q-popover,.profile__field,.profile__name,.profile__nickname,.nickname,.profile__status,.profile__settings,.profile__groups,.profile__members') ||
+      if (button.closest('[role="dialog"],[role="menu"],[role="tablist"],.list-item,.q-popover,.main-content,.info-wrapper,.buddy-profile__actions,.profile__field,.profile__name,.profile__nickname,.nickname,.profile__status,.profile__settings,.profile__groups,.profile__members') ||
           !button.matches('button,[role="button"],.q-button') || button.querySelector('button,[role="button"],input')) {
         mark(button,'data-tqq-profile-action',null)
         continue
       }
       const label=button.getAttribute('aria-label') || button.title || button.textContent.trim()
-      mark(button,'data-tqq-profile-action',profileActions.get(label) || null)
+      const action=profileActions.get(label) || (button.closest('.buddy-profile__footer,.group-profile__footer') && profileActions.get(button.textContent.trim()))
+      mark(button,'data-tqq-profile-action',action || null)
     }
     return profile
   }

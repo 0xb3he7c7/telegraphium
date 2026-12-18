@@ -43,5 +43,3 @@ ForgeQQ 已经[内置 telegraphium](https://github.com/0xb3he7c7/forgeQQ/tree/ma
 ## 本地样例
 
 解压后用浏览器打开[聊天](preview/chat.html)、[联系人](preview/contacts.html)、[图片消息](preview/media.html)或[交互原型](preview/QQ-Telegram.html)。
-
-壁纸和图片的出处见交互原型。列表样式参考 [MSpring Theme](https://github.com/MUKAPP/mspring-theme/blob/v2.1.3/src/scss/_lists.scss#L171-L224)。

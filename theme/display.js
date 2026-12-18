@@ -1503,7 +1503,7 @@
   function noteMotion(out,step) {
     if (out) sendStep=step
     else receiveStep=step
-    if (motionPanel) motionPanel.textContent='telegraphium 0.4.50 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
+    if (motionPanel) motionPanel.textContent='telegraphium 0.4.51 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
   }
   window.addEventListener('keydown',event=>{
     if (event.code!=='KeyF' || !event.ctrlKey || !event.altKey || !event.shiftKey || event.metaKey ||
@@ -4514,8 +4514,9 @@
         const box=shell.getBoundingClientRect()
         const inset=Math.max(0,Math.ceil(bottom-box.top)+6)
         const reserve=inset+bound.extra
-        // The lower veil follows the live input frame, including mute mode.
-        set(column,'--tqq-fade-height',inset+10)
+        // ChatControllerView.inputShadowExtra is measured from the input
+        // frame itself, without the extra 6px reserved for the last row.
+        set(column,'--tqq-fade-height',Math.max(0,bottom-box.top)+24)
         set(column,'--tqq-fade-left',Math.max(0,left-frame.left-column.clientLeft))
         set(column,'--tqq-fade-right',Math.max(0,frame.right-right))
         set(column,'--tqq-fade-bottom',Math.max(0,frame.bottom-bottom))

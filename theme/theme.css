@@ -42,6 +42,8 @@
   --tqq-surface-shadow: 0 1px 4px #0e310f12, 0 0 0 .5px #18342412;
   --tqq-bubble-shadow: none;
   --tqq-wall-base: #88b884;
+  /* ChatControllerView.computeEdgeColor averages the four wallpaper colors. */
+  --tqq-edge-color: #a9c595;
   --tqq-wall:
     radial-gradient(ellipse at 97% 96%, #dbddbb, transparent 67%),
     radial-gradient(ellipse at 0% 100%, #6ba587, transparent 64%),
@@ -109,6 +111,7 @@
   --tqq-surface-shadow: 0 1px 5px #0002, 0 0 0 .5px #0003;
   --tqq-bubble-shadow: none;
   --tqq-wall-base: #0d1826;
+  --tqq-edge-color: #000;
   --tqq-wall:
     radial-gradient(ellipse at 95% 95%, #283747, transparent 72%),
     radial-gradient(ellipse at 8% 0%, #243d53, transparent 60%);
@@ -6223,44 +6226,89 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
       visibility: hidden !important;
       pointer-events: none !important;
     }
+    /* Telegram macOS 13.3, EdgeEffectView.swift. The two 60pt smootherstep
+       masks use 32 and 12 intervals. The 80pt blur mask is the original
+       90-sample profile normalized and measured from the clear edge. */
+    --tqq-edge-ramp:
+      #0000 0px, #0000 1.875px, #00000001 3.75px, #00000002 5.625px, #00000004 7.5px,
+      #00000008 9.375px, #0000000c 11.25px, #00000013 13.125px, #0000001a 15px, #00000023 16.875px,
+      #0000002e 18.75px, #0000003a 20.625px, #00000046 22.5px, #00000054 24.375px, #00000062 26.25px,
+      #00000071 28.125px, #00000080 30px, #0000008e 31.875px, #0000009d 33.75px, #000000ab 35.625px,
+      #000000b9 37.5px, #000000c5 39.375px, #000000d1 41.25px, #000000dc 43.125px, #000000e5 45px,
+      #000000ec 46.875px, #000000f3 48.75px, #000000f7 50.625px, #000000fb 52.5px, #000000fd 54.375px,
+      #000000fe 56.25px, #000 58.125px, #000 60px;
+    --tqq-side-ramp:
+      #0000 0px, #00000001 5px, #00000009 10px, #0000001a 15px, #00000036 20px, #00000058 25px,
+      #00000080 30px, #000000a7 35px, #000000c9 40px, #000000e5 45px, #000000f6 50px, #000000fe 55px,
+      #000 60px;
+    --tqq-blur-ramp:
+      #0000 0px, #0000000e 16.725px, #0000001b 21.742px, #00000023 24.251px, #0000002b 25.923px,
+      #00000030 27.317px, #00000036 28.711px, #0000003c 29.826px, #00000041 30.662px, #00000046 31.498px,
+      #00000049 32.056px, #0000004e 32.892px, #00000051 33.449px, #00000055 34.007px, #00000059 34.564px,
+      #0000005c 35.122px, #00000060 35.679px, #00000063 36.237px, #00000067 36.794px, #0000006a 37.352px,
+      #0000006e 37.909px, #00000071 38.467px, #00000075 39.024px, #00000078 39.582px, #0000007c 40.139px,
+      #0000007e 40.418px, #00000082 40.976px, #00000085 41.533px, #00000089 42.091px, #0000008b 42.369px,
+      #0000008f 42.927px, #00000092 43.484px, #00000095 43.763px, #00000098 44.321px, #0000009c 44.878px,
+      #0000009f 45.436px, #000000a3 45.993px, #000000a6 46.551px, #000000aa 47.108px, #000000ae 47.666px,
+      #000000b1 48.223px, #000000b3 48.502px, #000000b6 49.059px, #000000b9 49.617px, #000000bc 49.895px,
+      #000000be 50.453px, #000000c2 51.01px, #000000c4 51.568px, #000000c6 52.125px, #000000ca 52.683px,
+      #000000cc 53.24px, #000000cf 53.798px, #000000d1 54.355px, #000000d3 54.913px, #000000d6 55.47px,
+      #000000d7 55.749px, #000000d8 56.028px, #000000d9 56.307px, #000000da 56.585px, #000000dc 56.864px,
+      #000000dd 57.143px, #000000de 57.422px, #000000df 57.979px, #000000e0 58.258px, #000000e1 58.537px,
+      #000000e3 59.094px, #000000e4 59.373px, #000000e5 59.652px, #000000e6 60.209px, #000000e7 60.488px,
+      #000000e9 61.045px, #000000ea 61.324px, #000000eb 61.882px, #000000ec 62.439px, #000000ed 62.997px,
+      #000000ee 63.275px, #000000f0 63.833px, #000000f1 64.669px, #000000f2 65.505px, #000000f3 66.341px,
+      #000000f4 67.178px, #000000f6 67.735px, #000000f7 68.571px, #000000f8 69.408px, #000000f9 70.244px,
+      #000000fa 71.359px, #000000fb 73.031px, #000000fd 75.261px, #000000fe 78.328px, #000 80px;
     & [data-tqq-conversation][data-tqq-overlay]::after {
       content: "";
       position: absolute;
       pointer-events: none;
       z-index: 3;
       inset: auto var(--tqq-fade-right,0px) var(--tqq-fade-bottom,0px) var(--tqq-fade-left,0px);
-      height: min(var(--tqq-fade-height,72px),38vh);
-      backdrop-filter: blur(10px) saturate(115%);
-      background: color-mix(in srgb,var(--tqq-wall-base) 24%,transparent);
-      mask-image: linear-gradient(to bottom,transparent,rgb(0 0 0 / 18%) 15px,rgb(0 0 0 / 84%) 44px,#000);
+      height: min(var(--tqq-fade-height,80px),100%);
+      background: color-mix(in srgb,var(--tqq-edge-color) 60%,transparent);
+      mask-image: linear-gradient(to bottom,var(--tqq-edge-ramp)),
+                  linear-gradient(to right,var(--tqq-side-ramp)),
+                  linear-gradient(to left,var(--tqq-side-ramp));
+      mask-composite: intersect;
     }
     & .chat-input-area[data-tqq-compose="compact"][data-tqq-empty],
     & .chat-msg-area [data-tqq-jump] {
       --tqq-composer: color-mix(in srgb,var(--tqq-paper) 72%,transparent);
       --tqq-draft-blur: blur(8px) saturate(125%);
     }
-    /* Feather all exposed edges of the header strip. A vertical mask
-       alone leaves a hard seam against the unfiltered sidebar gutter. */
+    /* Only the controls carry glass at the lower edge of a normal chat. */
+    & .chat-input-area[data-tqq-compose="compact"] :is([data-tqq-attach],[data-tqq-tool="reserved"]) {
+      backdrop-filter: var(--tqq-draft-blur,none);
+    }
+    /* Keep both edge layers behind the title and the action buttons.
+       ChatHeaderBubblesView leaves 10pt below the pills. Blur extends 10pt
+       further and the independent wallpaper tint extends 24pt further. */
     & [data-tqq-over-chat] {
       overflow: visible !important;
-      &::before {
+      &::before, &::after {
         content: "";
         position: absolute;
-        z-index: -1;
-        inset: -9px calc(-1 * var(--tqq-head-gutter,12px)) -32px;
+        inset: -9px calc(-1 * var(--tqq-head-gutter,12px)) -20px;
         pointer-events: none;
-        backdrop-filter: blur(7px) saturate(108%);
-        background: color-mix(in srgb,var(--tqq-toolbar) 6%,transparent);
-        --tqq-feather: calc(var(--tqq-head-gutter,12px) + 4px);
-        mask-image:
-          linear-gradient(to bottom,#000 0%,#000 30%,rgb(0 0 0 / 76%) 53%,rgb(0 0 0 / 24%) 78%,transparent),
-          linear-gradient(to right,transparent,#000 var(--tqq-feather),#000 calc(100% - var(--tqq-feather)),transparent);
-        mask-composite: intersect;
+      }
+      &::before {
+        z-index: -2;
+        backdrop-filter: blur(1px);
+        mask-image: linear-gradient(to top,var(--tqq-blur-ramp));
+      }
+      &::after {
+        z-index: -1;
+        bottom: -34px;
+        background: color-mix(in srgb,var(--tqq-edge-color) 60%,transparent);
+        mask-image: linear-gradient(to top,var(--tqq-edge-ramp));
       }
     }
     @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
       & .container-sidebar.sidebar { background: var(--tqq-rail) !important; backdrop-filter: none !important; }
-      & [data-tqq-over-chat]::before, & [data-tqq-conversation][data-tqq-overlay]::after { display: none; }
+      & [data-tqq-over-chat]::before, & [data-tqq-over-chat]::after,
+      & [data-tqq-conversation][data-tqq-overlay]::after { display: none; }
       & .chat-input-area[data-tqq-compose="compact"][data-tqq-empty],
       & .chat-msg-area [data-tqq-jump] {
         --tqq-composer: var(--tqq-paper);

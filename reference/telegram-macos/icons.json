@@ -325,6 +325,34 @@
       "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_Share.imageset/ic_pf_share@2x.png",
       "originalSHA256": "3dfb60b1c25f6fa6f1cb1aef908527ad6591c06ab28e9ca3565a83fea097510d",
       "packagedSHA256": "d7155cd249ed4dec8dc506f6bf9d5021d9d5eb73872bd8291808895407d5ad65"
+    },
+    {
+      "slot": "profile-mute",
+      "name": "Icon_Profile_Unmute",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_Unmute.imageset/ic_pf_unmute@2x.png",
+      "originalSHA256": "891c4a535b72e60d50413440ea051f640996d28a1d88b57b94295a06b0fc226f",
+      "packagedSHA256": "a27d24ddc58adaa24b9e526feb802523e62a7f2fefde459ab063cc877d8b9d2e"
+    },
+    {
+      "slot": "profile-unmute",
+      "name": "Icon_Profile_Mute",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_Mute.imageset/ic_pf_mute@2x.png",
+      "originalSHA256": "33046932e56cf7d6c8672b34a5a1d4e410d76ddf85b5030f080e48db7ec791a4",
+      "packagedSHA256": "80822b113e075b46946b72c928ab17bbb8163da86f353f00a1fb9a6fcc48a0b9"
+    },
+    {
+      "slot": "profile-search",
+      "name": "Icon_Profile_Search",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_Search.imageset/ic_pf_search@2x.png",
+      "originalSHA256": "77ca920e5383e1f4099b45a7e24d9f769feb03efc02a914d832a7e7a512ea372",
+      "packagedSHA256": "d168242e0692b720f1e83f58fca39c776b2b0afcceebaf39e7cd112f8ea45a39"
+    },
+    {
+      "slot": "profile-back",
+      "name": "Icon_NavigationBack",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_NavigationBack.imageset/ic_back@2x.png",
+      "originalSHA256": "683101aff193d6dc5d8827a71aa733661d67c15d59cf0bccf800b9a7fcbe1576",
+      "packagedSHA256": "85b2b3a5d3e40580d3ad651c057ae9413cfb89a26f7896ce88ea9579ae3426aa"
     }
   ],
   "animated": [

@@ -3733,14 +3733,18 @@
   const excludes = '.contact-item,.contact-list .list-item,.friend-list .list-item,.q-collapse,.q-collapse-item,.sys-notify-card,.notification-item,.friend-item,.chat-msg-area,[contenteditable],input,textarea,[data-fq-part="name"],'+profileRoots
   const profileActions=new Map([
     ['发消息','message'],['发送消息','message'],['进入群聊','message'],['进入聊天','message'],
-    ['语音通话','call'],['语音电话','call'],['视频通话','video'],['视频电话','video'],
+    ['语音通话','call'],['语音电话','call'],['呼叫','call'],['视频通话','video'],['视频电话','video'],
+    ['静音','mute'],['开启消息免打扰','mute'],['取消静音','unmute'],['关闭消息免打扰','unmute'],
+    ['搜索','search'],['搜索聊天记录','search'],['查找聊天记录','search'],['返回','back'],
     ['邀请加群','invite'],['邀请成员','invite'],['添加成员','invite'],
     ['分享','share'],['分享名片','share'],['更多','more'],['更多操作','more']
   ])
   function paintProfile(right) {
     const profile=Array.from(right.querySelectorAll(profileRoots)).find(el=>
       !el.closest('[hidden],[aria-hidden="true"],[role="dialog"],.sys-notify,.notification-list,.q-popover,[style*="display: none"],[style*="display:none"]'))
-    const card=profile?.querySelector('.profile__body') || profile
+    // The contact header and footer can be siblings of the body in QQ.
+    const body=profile?.querySelector('.profile__body')
+    const card=body && !profile.querySelector(':scope > :is(.profile__header,.profile__head,.profile__actions,.profile__footer)') ? body : profile
     const previous=right.querySelector('[data-tqq-profile-body]')
     if (previous && previous!==card) {
       previous.removeAttribute('data-tqq-profile-body')
@@ -3751,7 +3755,7 @@
     mark(card,'data-tqq-profile-body','')
     // Only decorate existing QQ actions. Recycled buttons can change intent.
     for (const button of card.querySelectorAll('button,[role="button"],.q-button,[data-tqq-profile-action]')) {
-      if (button.closest('[role="dialog"],[role="menu"],.list-item,.q-popover,.profile__field,.profile__name,.profile__nickname,.nickname,.profile__status') ||
+      if (button.closest('[role="dialog"],[role="menu"],[role="tablist"],.list-item,.q-popover,.profile__field,.profile__name,.profile__nickname,.nickname,.profile__status,.profile__settings,.profile__groups,.profile__members') ||
           !button.matches('button,[role="button"],.q-button') || button.querySelector('button,[role="button"],input')) {
         mark(button,'data-tqq-profile-action',null)
         continue
@@ -3779,7 +3783,8 @@
 
   function paintDirectory(root) {
     const left = root.querySelector('.two-col-layout__aside,.contact-layout__left-area,.contact,[data-fq-region="contact-list"]')
-    const right = root.querySelector('.two-col-layout__main,.contact-layout__right-area,.contact-layout__main,.sys-notify,.notification-list')
+    const right = root.querySelector('.two-col-layout__main,.contact-layout__right-area,.contact-layout__main') ||
+      Array.from(root.querySelectorAll('.contact-layout__content-area,.sys-notify,.notification-list')).find(el=>!left?.contains(el) && !el.contains(left))
     if (!left || (!root.matches(DIR) && !root.querySelector(DIR)) || root.querySelector('.chat-msg-area .ml-list')) {
       mark(root, 'data-tqq-directory', null)
       return false

@@ -44,24 +44,37 @@
     const pane=document.createElement('section')
     pane.className='contact-profile'
     pane.style.height='100%'
-    pane.innerHTML='<article class="profile__body"><div class="profile__header"><div class="profile__avatar"></div>'+
+    pane.innerHTML='<article class="profile__body"><button aria-label="返回"></button><div class="profile__header"><div class="profile__avatar"></div>'+
       '<div class="profile__name"></div><div class="profile__status"></div></div>'+
       '<div class="profile__actions"></div><div class="profile__details"></div></article>'
     const find=s=>pane.querySelector(s)
+    find('[aria-label="返回"]').onclick=()=>inbox[item.group?1:0].click()
     find('.profile__avatar').append(item.node.querySelector('img,.avatar-native').cloneNode(true))
     find('.profile__name').textContent=item.name
     const state=find('.profile__status')
     state.textContent=item.group?item.status:item.status.match(/^\[(.*?)\]/)?.[1].replace(/^[🟢📖🚫]/u,'')||item.status
     if(state.textContent.includes('在线'))state.classList.add('online')
-    const actions=item.group?['进入群聊','邀请成员','分享','更多']:['发消息','语音通话','视频通话','更多']
+    if(item.name==='小满'){
+      const music=document.createElement('div'),badge=document.createElement('div')
+      music.className='profile__music'
+      music.textContent='♫ 海边来信 · 旅行日记'
+      badge.className='profile__badge'
+      badge.textContent='等级 LV 42'
+      find('.profile__header').append(music,badge)
+    }
+    const actions=item.group?['进入群聊','邀请成员','分享','更多']:
+      item.name==='小满'?['呼叫','静音','搜索','更多']:['发消息','语音通话','视频通话','更多']
     for(const label of actions){
       const button=document.createElement('button')
       button.textContent=label
-      button.onclick=()=>feedback(label+' · 离线演示')
+      button.onclick=()=>{
+        if(label==='静音')button.textContent=button.textContent==='静音'?'取消静音':'静音'
+        feedback(label+' · 离线演示')
+      }
       find('.profile__actions').append(button)
     }
-    const details=item.group?[['群号',item.number],['群介绍',item.description],['我的群昵称','小满']]:
-      [['QQ 号',item.number],['个性签名',item.status.replace(/^\[.*?\]\s*/,'')||'未填写'],['分组',item.node.closest('details').querySelector('summary').firstChild.textContent]]
+    const details=item.group?[['群号',item.number],['群介绍',item.description]]:
+      [['QQ 号',item.number],['个性签名',item.status.replace(/^\[.*?\]\s*/,'')||'未填写']]
     for(const [label,value] of details){
       const field=document.createElement('div')
       field.className='profile__field'
@@ -70,6 +83,44 @@
       field.lastElementChild.textContent=value
       find('.profile__details').append(field)
     }
+    // Exercise optional sections with fixture data only. The runtime never
+    // inserts contact controls, collects membership or opens a conversation.
+    const section=cls=>{
+      const node=document.createElement('div')
+      node.className=cls
+      find('.profile__body').append(node)
+      return node
+    }
+    const settings=section('profile__settings')
+    for(const label of item.group?['我的群昵称','群消息设置']:['修改备注','好友分组']){
+      const button=document.createElement('button')
+      button.textContent=label
+      button.onclick=()=>feedback(label+' · 离线演示')
+      settings.append(button)
+    }
+    const relatedTabs=section('profile__tabs')
+    relatedTabs.setAttribute('role','tablist')
+    const list=section(item.group?'profile__members':'profile__groups')
+    const related=rows.filter(row=>item.group?!row.group&&row.node.querySelector('img'):row.group)
+    for(const label of item.group?['群成员','管理员']:['共同群聊','共同好友']){
+      const tab=document.createElement('button')
+      tab.setAttribute('role','tab')
+      tab.textContent=label
+      tab.onclick=()=>{
+        for(const el of relatedTabs.children)el.setAttribute('aria-selected',String(el===tab))
+        const peers=tab===relatedTabs.firstChild?related:item.group?related.slice(0,1):
+          rows.filter(r=>!r.group&&r!==item&&r.node.querySelector('img')).slice(0,2)
+        list.replaceChildren()
+        for(const peer of peers){
+          const row=document.createElement('button')
+          row.append(peer.node.querySelector('img').cloneNode(),peer.name)
+          row.onclick=()=>{tabs[peer.group?1:0].click();showProfile(peer)}
+          list.append(row)
+        }
+      }
+      relatedTabs.append(tab)
+    }
+    relatedTabs.firstChild.click()
     right.replaceChildren(pane)
   }
   let timer
@@ -137,4 +188,5 @@
     filter()
   })
   if(location.hash==='#profile')showProfile(rows.find(row=>row.name==='阿哲'))
+  if(location.hash==='#cover')showProfile(rows.find(row=>row.name==='小满'))
 })()

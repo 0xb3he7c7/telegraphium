@@ -283,6 +283,48 @@
       "path": "Telegram-Mac/Assets.xcassets/Icon_Device_Iphone2.imageset/iphone_24@2x.png",
       "originalSHA256": "b8dea4dc0b8936e74944b6d7b6cc99c20601e007cedac827f1f12aa392a152d3",
       "packagedSHA256": "b8dea4dc0b8936e74944b6d7b6cc99c20601e007cedac827f1f12aa392a152d3"
+    },
+    {
+      "slot": "profile-message",
+      "name": "Icon_Profile_Message",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_Message.imageset/ic_pf_message@2x.png",
+      "originalSHA256": "e91e6035e62720a1db18b54be89cfaf023c12b83d80cb458b6cc280655980332",
+      "packagedSHA256": "418e20a2e3a9ea6f4ad2dbe5066e0ef2a8aff54a40b9e4213dc0263d6e36c191"
+    },
+    {
+      "slot": "profile-call",
+      "name": "Icon_Profile_Call_New",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_Call_New.imageset/ic_pf_call@2x.png",
+      "originalSHA256": "109aa93eae749bc1a94f28487747164df7e27d162b9baf343f6939611d534ed0",
+      "packagedSHA256": "07b422243b6b4b50a485495f116437290dedbb3dcb2241a09532cd91063e6301"
+    },
+    {
+      "slot": "profile-video",
+      "name": "Icon_Profile_VideoCall",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_VideoCall.imageset/Video@2x.png",
+      "originalSHA256": "4fa341a9d40b2e85b895ee4f44a9ec0a29b91009a8239995ea0c43c6799f6152",
+      "packagedSHA256": "615d8789b6b2915474aebc2c33b130b1f967e5eb71b4f91f0e65fb82f9621250"
+    },
+    {
+      "slot": "profile-more",
+      "name": "Icon_Profile_More",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_More.imageset/ic_pf_more@2x.png",
+      "originalSHA256": "e9c2998a6859704ecfa51dfb1df2c13bbd4c17fddfd4b5439dc6e9f4802c0b2e",
+      "packagedSHA256": "df18aacd465b87f7dce60cd21d01d8387a8126a89a8fc657540ccba5ca3332aa"
+    },
+    {
+      "slot": "profile-invite",
+      "name": "Icon_Profile_AddMember",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_AddMember.imageset/ic_pf_addmember@2x.png",
+      "originalSHA256": "2e383e48cd3d3cafb2e248861cfb932905e4d0a6090bda74162f56423c2c118d",
+      "packagedSHA256": "7366cdd19f9c7c1ea6dbfaac1b046dfffa700d52480480a56b9d0299b91682b9"
+    },
+    {
+      "slot": "profile-share",
+      "name": "Icon_Profile_Share",
+      "path": "Telegram-Mac/Assets.xcassets/Icon_Profile_Share.imageset/ic_pf_share@2x.png",
+      "originalSHA256": "3dfb60b1c25f6fa6f1cb1aef908527ad6591c06ab28e9ca3565a83fea097510d",
+      "packagedSHA256": "d7155cd249ed4dec8dc506f6bf9d5021d9d5eb73872bd8291808895407d5ad65"
     }
   ],
   "animated": [

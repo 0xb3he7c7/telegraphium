@@ -1506,7 +1506,7 @@
   function noteMotion(out,step) {
     if (out) sendStep=step
     else receiveStep=step
-    if (motionPanel) motionPanel.textContent='telegraphium 0.4.53 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
+    if (motionPanel) motionPanel.textContent='telegraphium 0.4.54 · Ctrl + Option + Shift + F\n发送  '+sendStep+'\n接收  '+receiveStep
   }
   window.addEventListener('keydown',event=>{
     if (event.code!=='KeyF' || !event.ctrlKey || !event.altKey || !event.shiftKey || event.metaKey ||
@@ -3726,10 +3726,41 @@
 
   // Map fixed navigation labels only. Do not replace native controls, move
   // virtual rows or look at contact names, previews or request messages.
-  const DIR = '.contact-layout,.contact-layout__left-area,.contact-list,.friend-list,.sys-notify,.contact .tab-header,[data-fq-region="contact-list"]'
+  const DIR = '.contact-layout,.contact-layout__left-area,.contact-layout__content-area,.contact-list,.friend-list,.sys-notify,.contact .tab-header,[data-fq-region="contact-list"]'
   const directories = new WeakSet()
   const entries = new Map([['新朋友','friend'],['好友通知','friend'],['新群聊','group'],['群通知','group']])
-  const excludes = '.contact-item,.q-collapse,.q-collapse-item,.sys-notify-card,.notification-item,.friend-item,.buddy-profile,.chat-msg-area,[contenteditable],input,textarea,[data-fq-part="name"]'
+  const profileRoots = '.contact-profile,.profile__body,.buddy-profile,.group-profile,.group-profile-card,.user-profile,.user-profile-card,[data-fq-region="profile"]'
+  const excludes = '.contact-item,.contact-list .list-item,.friend-list .list-item,.q-collapse,.q-collapse-item,.sys-notify-card,.notification-item,.friend-item,.chat-msg-area,[contenteditable],input,textarea,[data-fq-part="name"],'+profileRoots
+  const profileActions=new Map([
+    ['发消息','message'],['发送消息','message'],['进入群聊','message'],['进入聊天','message'],
+    ['语音通话','call'],['语音电话','call'],['视频通话','video'],['视频电话','video'],
+    ['邀请加群','invite'],['邀请成员','invite'],['添加成员','invite'],
+    ['分享','share'],['分享名片','share'],['更多','more'],['更多操作','more']
+  ])
+  function paintProfile(right) {
+    const profile=Array.from(right.querySelectorAll(profileRoots)).find(el=>
+      !el.closest('[hidden],[aria-hidden="true"],[role="dialog"],.sys-notify,.notification-list,.q-popover,[style*="display: none"],[style*="display:none"]'))
+    const card=profile?.querySelector('.profile__body') || profile
+    const previous=right.querySelector('[data-tqq-profile-body]')
+    if (previous && previous!==card) {
+      previous.removeAttribute('data-tqq-profile-body')
+      for (const button of previous.querySelectorAll('[data-tqq-profile-action]')) button.removeAttribute('data-tqq-profile-action')
+    }
+    mark(right,'data-tqq-profile-pane',profile ? '' : null)
+    if (!profile) return
+    mark(card,'data-tqq-profile-body','')
+    // Only decorate existing QQ actions. Recycled buttons can change intent.
+    for (const button of card.querySelectorAll('button,[role="button"],.q-button,[data-tqq-profile-action]')) {
+      if (button.closest('[role="dialog"],[role="menu"],.list-item,.q-popover,.profile__field,.profile__name,.profile__nickname,.nickname,.profile__status') ||
+          !button.matches('button,[role="button"],.q-button') || button.querySelector('button,[role="button"],input')) {
+        mark(button,'data-tqq-profile-action',null)
+        continue
+      }
+      const label=button.getAttribute('aria-label') || button.title || button.textContent.trim()
+      mark(button,'data-tqq-profile-action',profileActions.get(label) || null)
+    }
+    return profile
+  }
   const buttons = 'button,[role="button"],[role="tab"],.q-button,.list-item,.tab-item,.q-tab,.q-segmented__item,.contact-notify-item,.notify-option-wrapper,.radio-tab__item'
   function fixedLabels(zone, visit) {
     if (!zone) return
@@ -3747,8 +3778,8 @@
   }
 
   function paintDirectory(root) {
-    const left = root.querySelector('.two-col-layout__aside,.contact,[data-fq-region="contact-list"]')
-    const right = root.querySelector('.two-col-layout__main,.contact-layout__right-area,.sys-notify,.notification-list')
+    const left = root.querySelector('.two-col-layout__aside,.contact-layout__left-area,.contact,[data-fq-region="contact-list"]')
+    const right = root.querySelector('.two-col-layout__main,.contact-layout__right-area,.contact-layout__main,.sys-notify,.notification-list')
     if (!left || (!root.matches(DIR) && !root.querySelector(DIR)) || root.querySelector('.chat-msg-area .ml-list')) {
       mark(root, 'data-tqq-directory', null)
       return false
@@ -3767,7 +3798,7 @@
       if (text === '好友管理器') {
         const shell = row.parentElement
         if (shell && shell !== left && shell.childElementCount === 1 && shell.matches('[class*="manage"],[class*="manager"]')) row = shell
-        mark(row, 'data-tqq-hide', 'manager')
+        mark(row, 'data-tqq-manager', '')
       } else if (entries.has(text)) {
         if (!control && label.matches('span,.title,.label,.text-ellipsis') && label.parentElement !== left && label.parentElement.childElementCount <= 3) row=label.parentElement
         const kind=entries.get(text)
@@ -3797,9 +3828,10 @@
       for (const segment of segments) mark(segment,'data-tqq-segment','tab')
     }
     if (right && right!==left) {
+      const profile=paintProfile(right)
       const header = right.querySelector('.sys-notify__header,.sys-notify-header,.notification-header,.panel-header,.new-friend-header,.new-group-header,header')
       let kind = null
-      fixedLabels(header || right, (label, text) => {
+      fixedLabels(profile ? null : header || right, (label, text) => {
         if (kind || !entries.has(text)) return
         const part=header || label.closest('[class*="header"],[class*="top-bar"],.panel-title')
         if (part && right.contains(part)) {
@@ -3807,10 +3839,10 @@
           mark(part,'data-tqq-notice-header',kind)
         }
       })
-      const isFeed = kind || right.matches('.sys-notify,.notification-list') || right.querySelector('.sys-notify,.sys-notify__container,.sys-notify-card,.new-friend,.new-group,[data-fq-region="notification-list"]')
+      const isFeed = !profile && (kind || right.matches('.sys-notify,.notification-list') || right.querySelector('.sys-notify,.sys-notify__container,.sys-notify-card,.new-friend,.new-group,[data-fq-region="notification-list"]'))
       selected=kind || (isFeed ? selected : null)
       mark(right,'data-tqq-notices',isFeed ? selected || 'notice' : null)
-      const empty = !isFeed && !right.querySelector('.buddy-profile,.group-profile,.contact-profile,.user-profile,.user-profile-card,[data-fq-region="profile"],button,input,textarea,a[href],[contenteditable],[role="button"],[role="dialog"]') &&
+      const empty = !isFeed && !profile && !right.querySelector('button,input,textarea,a[href],[contenteditable],[role="button"],[role="dialog"]') &&
         (!right.childElementCount || right.querySelector('.empty-state,.empty-page,.contact-empty,.contact-placeholder,.q-empty,[data-fq-part="empty"]') || !right.textContent.trim())
       mark(right, 'data-tqq-empty-directory', empty ? '' : null)
       mark(right, 'data-tqq-directory-idle',empty && !right.textContent.trim() && !right.querySelector('[role="progressbar"],.loading,.q-loading') ? '' : null)
@@ -3827,14 +3859,14 @@
     directories.add(root)
     let pending = false
     const observer = new MutationObserver(changes => {
-      if (pending || changes.every(r => (r.target.parentElement?.closest(excludes)))) return
+      if (pending || changes.every(r => !r.target.parentElement?.closest(profileRoots) && r.target.parentElement?.closest(excludes))) return
       pending = true
       requestAnimationFrame(() => {
         pending = false
         if (!paintDirectory(root)) { observer.disconnect(); directories.delete(root) }
       })
     })
-    observer.observe(root, {childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-current','aria-selected','aria-pressed','aria-checked','hidden','class']})
+    observer.observe(root, {childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-current','aria-selected','aria-pressed','aria-checked','aria-label','aria-hidden','title','hidden','class']})
   }
 
 
@@ -4958,7 +4990,8 @@
     if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.isComposing ||
         event.defaultPrevented || event.key?.toLowerCase()!=='k' || !desktop ||
         !document.documentElement.hasAttribute('data-tqq-desktop')) return
-    const field=desktop.aside.querySelector('.main-search__search-input input')
+    const field=desktop.aside.querySelector('.main-search__search-input input') ||
+      desktop.aside.querySelector('.contact-top-bar :is(input[type="search"],.search-content input)')
     if (!field || field.disabled || !field.getClientRects().length) return
     event.preventDefault()
     field.focus()

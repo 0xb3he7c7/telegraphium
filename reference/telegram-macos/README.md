@@ -1,6 +1,6 @@
 # Telegram macOS 图标来源
 
-telegraphium 0.4.58 使用 [TelegramMessenger/telegram-macos 13.3.0](https://github.com/TelegramMessenger/telegram-macos/tree/a222b65213e869dcd4e630eac5c46a90d0a61039) 提供的图标。原作者为 Telegram for macOS 贡献者，原项目附有 [GNU GPL v2](LICENSE)。ForgeQQ 和 telegraphium 是独立项目。
+telegraphium 0.4.59 使用 [TelegramMessenger/telegram-macos 13.3.0](https://github.com/TelegramMessenger/telegram-macos/tree/a222b65213e869dcd4e630eac5c46a90d0a61039) 提供的图标。原作者为 Telegram for macOS 贡献者，原项目附有 [GNU GPL v2](LICENSE)。ForgeQQ 和 telegraphium 是独立项目。
 
 ## 资源与处理
 

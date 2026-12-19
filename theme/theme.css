@@ -6288,6 +6288,7 @@ html[data-tqq-native] body [data-tqq-directory] {
    viewport's measured height, offset, or recycling. */
 html[data-tqq-native] body [data-tqq-directory] [data-tqq-side="contacts"] {
   --tqq-active:#2381cc;
+  --tqq-buddy-type:-apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;
   & .contact-layout__content-area {
     display:grid !important;
     grid-template-columns:minmax(0,1fr) auto;
@@ -6350,6 +6351,10 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-side="contacts"] {
     & .catalog-title { font:500 13px/18px var(--tqq-type) !important; color:inherit !important; }
     & .catalog-count { margin-inline-start:auto !important; color:inherit !important; }
   }
+  & :is(.contact-list,.friend-list,.q-collapse):has(.contact-buddy-item) .contact-list__catalog {
+    & .catalog-title { font:500 12px/16px var(--tqq-buddy-type) !important; }
+    & .catalog-count { font:400 11px/16px var(--tqq-buddy-type) !important; font-variant-numeric:tabular-nums; }
+  }
   & .viewport-list__inner > .list-item.contact-item {
     width:100% !important;
     max-width:none !important;
@@ -6401,6 +6406,15 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-side="contacts"] {
     & :is(.summary-main,.buddy-status,.qzone-feed__text) {
       color:var(--tqq-row-detail) !important;
       font:400 13px/17px var(--tqq-type) !important;
+    }
+  }
+  /* QQ sets fonts on the inner name and status spans as well as the row. */
+  & .list-item.contact-buddy-item .list-item__info {
+    & :is(.list-item__title,.main-info,.main-info .text-ellipsis,.main-info span,.main-info b) {
+      font:500 14px/18px var(--tqq-buddy-type) !important;
+    }
+    & :is(.list-item__summary,.summary-main,.summary-main span,.summary-main small,.buddy-status,.signature,.qzone-feed__text) {
+      font:400 12px/16px var(--tqq-buddy-type) !important;
     }
   }
 }
@@ -7390,10 +7404,11 @@ html[data-tqq-native] body [data-tqq-directory] [data-tqq-notices] {
     & [data-tqq-window-list][data-tqq-side="contacts"] :is(.contact,.tab-content__container) {
       border-radius:0 0 20px 20px;
     }
-    /* The actual scroll view uses the class ml-root, not just #ml-root.
-       Clear only the transcript shells, not the content of any message. */
+    /* QQ also mounts its fixed reaction picker as a q-scroll-view directly
+       under .chat-msg-area. Keep the picker surface over the wallpaper. */
     & .chat-msg-area :is(.chat-msg-area__vlist,.ml-area,.ml-root,.ml-container,.ml-list,#ml-root,
-        .q-scroll-view,.scroll-view__content,.viewport-list__inner):not(.ml-item *) {
+        .q-scroll-view,.scroll-view__content,.viewport-list__inner):not(.ml-item *,
+        .menu-stickers-panel,.reaction-member-list-panel,.reaction-expression-wrapper,.reaction-expression-wrapper *) {
       background: transparent !important;
     }
     & .container-sidebar.sidebar {

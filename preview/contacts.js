@@ -43,6 +43,7 @@
   // row's declared height belongs to the host, not to the theme.
   for(const item of rows){
     const node=item.node,portrait=node.querySelector('.avatar-native')
+    if(!item.group) node.classList.add('contact-buddy-item')
     const name=node.querySelector('b'),summary=node.querySelector('small')
     const box=document.createElement('div')
     box.className='list-item__container'

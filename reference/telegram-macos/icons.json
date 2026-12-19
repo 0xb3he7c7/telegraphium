@@ -364,7 +364,8 @@
   ],
   "animated": [
     "Resources/tgs/tab_chats.tgs",
-    "Resources/tgs/tab_contacts.tgs"
+    "Resources/tgs/tab_contacts.tgs",
+    "Resources/tgs/tab_calls.tgs"
   ],
   "arrow": "packages/TelegramTheme/Sources/TelegramTheme/Appearance.swift#L1186-L1200"
 }

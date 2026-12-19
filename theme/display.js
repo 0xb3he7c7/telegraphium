@@ -5049,6 +5049,105 @@
   }
 
 
+  // Telegram macOS TabBarView. This is a local selection preview only.
+  // QQ's navigation, phone controls and account actions stay on their own nodes.
+  function floatingTabs(aside,profile,rail) {
+    const bar=document.createElement('div')
+    bar.setAttribute('data-tqq-float-tabs','')
+    bar.setAttribute('role','group')
+    bar.setAttribute('aria-label','底部导航预览')
+    bar.style.setProperty('--tqq-tab-spring',searchCurve)
+    const tabs=['联系人','通话','聊天','我的'].map(label=>{
+      const tab=document.createElement('button')
+      tab.type='button'
+      tab.setAttribute('aria-label',label)
+      tab.setAttribute('data-tqq-float-tab',label)
+      bar.append(tab)
+      return tab
+    })
+    const face=tabs[3]
+    function account() {
+      // Reuse the visible account artwork and QQ's own badge, never a row's.
+      const avatar=profile.querySelector('.user-profile-card__avatar,.avatar,.avatar-native')
+      const img=avatar?.matches('img')?avatar:avatar?.querySelector('img')
+      const url=img?.currentSrc || img?.src
+      const background=avatar && getComputedStyle(avatar.querySelector('.avatar,.avatar-native') || avatar).backgroundImage
+      const image=url ? 'url('+JSON.stringify(url)+')' : background
+      if (image && image!=='none') face.style.setProperty('--tqq-face',image)
+      else face.style.removeProperty('--tqq-face')
+      mark(face,'data-tqq-has-face',image && image!=='none'?'':null)
+      const badge=profile.querySelector('.q-badge-num,.unread-count') ||
+        rail.querySelector('[data-tqq-nav-caption="所有聊天"] :is(.q-badge-num,.unread-count)')
+      const count=badge?.textContent.trim()
+      mark(face,'data-tqq-count',/^[1-9]\d{0,3}\+?$/.test(count)?count:null)
+    }
+    const changes=new MutationObserver(account)
+    changes.observe(profile,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['src','style','class']})
+    changes.observe(rail,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-tqq-nav-caption']})
+    account()
+    let page,selected=0,shown,gesture,animation
+    function show(position) {
+      bar.style.setProperty('--tqq-tab-position',position)
+      const index=Math.round(position)
+      if (shown===index) return
+      const frames=[35,42,37,0][index]
+      animation?.cancel()
+      if (shown!=null && frames && motionAllowed()) {
+        animation=motion(tabs[index],{maskPosition:['0% 0px','100% 0px']},
+          {duration:frames*1000/60,easing:'steps('+frames+', jump-none)',pseudoElement:'::before'})
+      }
+      shown=index
+      tabs.forEach((tab,i)=>mark(tab,'aria-pressed',String(i===index)))
+    }
+    function settle(index) {
+      gesture=null
+      selected=index
+      bar.removeAttribute('data-lifted')
+      bar.removeAttribute('data-dragging')
+      show(index)
+    }
+    const cancel=()=>{if (gesture) settle(selected)}
+    bar.onpointerdown=e=>{
+      const index=tabs.indexOf(e.target)
+      if (index<0 || e.button!==0 || !e.isPrimary) return
+      bar.setPointerCapture(e.pointerId)
+      gesture={x:e.clientX,index,width:e.target.getBoundingClientRect().width,position:index}
+      bar.setAttribute('data-lifted','')
+      show(index)
+    }
+    bar.onpointermove=e=>{
+      if (!gesture || !e.isPrimary) return
+      const dx=e.clientX-gesture.x
+      if (Math.abs(dx)<3 && !bar.hasAttribute('data-dragging')) return
+      mark(bar,'data-dragging','')
+      gesture.position=Math.min(3,Math.max(0,gesture.index+dx/gesture.width))
+      show(gesture.position)
+    }
+    bar.onpointerup=e=>{if (gesture && e.isPrimary) settle(Math.round(gesture.position))}
+    bar.onlostpointercapture=bar.onpointercancel=cancel
+    bar.onkeydown=e=>{if (e.key==='Escape') cancel()}
+    bar.onclick=e=>{
+      const index=tabs.indexOf(e.target)
+      if (index>=0 && !e.detail) settle(index)
+    }
+    window.addEventListener('blur',cancel)
+    return {
+      sync(current) {
+        if (page!==current) {
+          page=current
+          settle(page==='聊天'?2:0)
+        }
+        if (bar.parentElement!==aside) aside.append(bar)
+      },
+      dispose() {
+        changes.disconnect()
+        window.removeEventListener('blur',cancel)
+        animation?.cancel()
+        bar.remove()
+      }
+    }
+  }
+
   let desktop
   const tabPages=new WeakMap()
   function selectTab(rail,page) {
@@ -5089,7 +5188,10 @@
     const page=aside?.querySelector('.recent-contact') ? '聊天' : '联系人'
     if (desktop && desktop.top===top) {
       mark(top,'data-tqq-page-name',page)
-      if (desktop.aside===aside && aside) selectTab(desktop.rail,page)
+      if (desktop.aside===aside && aside) {
+        selectTab(desktop.rail,page)
+        desktop.tabs.sync(page)
+      }
     }
     if (desktop && desktop.aside===aside && desktop.top===top && desktop.profile===profile && desktop.rail===rail && desktop.controls===controls) return
     desktop?.dispose()
@@ -5160,6 +5262,8 @@
     mark(controls,'data-tqq-window-controls','')
     resize.observe(aside)
     const removeThumb=inboxThumb(aside)
+    const tabs=floatingTabs(aside,profile,rail)
+    tabs.sync(page)
     const events=['pointerenter','pointerleave','focusin','focusout']
     let hovered=profile.matches(':hover'), focused=profile.contains(document.activeElement)
     function profileState(event) {
@@ -5171,8 +5275,9 @@
     }
     for (const type of events) profile.addEventListener(type,profileState)
     profileState()
-    desktop={rail,aside,top,controls,profile,dispose(){
+    desktop={rail,aside,top,controls,profile,tabs,dispose(){
       removeThumb()
+      tabs.dispose()
       for (const type of events) profile.removeEventListener(type,profileState)
       for (const node of [aside,top]) mark(node,'data-tqq-profile-open',null)
       resize.disconnect()

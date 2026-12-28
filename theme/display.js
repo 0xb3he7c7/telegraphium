@@ -386,7 +386,13 @@
       if (!hints.divider && (part==='time-divider' || part==='unread-divider' ||
           /(?:^|\s)(?:message__timestamp|unread-divider|unread-marker|message-unread-line)(?:\s|$)/.test(classes))) hints.divider=node
       if (part==='quote-title' || /(?:^|\s)reply-title(?:\s|$)/.test(classes)) hints.quote ||= node
-      if (node.tagName==='VIDEO' || part==='video' || /(?:^|\s)(?:video-element|short-video-element|mix-message__container--video)(?:\s|$)/.test(classes)) hints.video=true
+      // Before a download QQ renders only a poster; no <video> exists yet.
+      if (node.tagName==='VIDEO' || part==='video' || /(?:^|\s)(?:video-element|short-video-element|video-thumb|video-thumb-placeholder|mix-message__container--video)(?:\s|$)/.test(classes)) hints.video=true
+      // Some QQ voice rows expose only a duration accessibility label.
+      // Never interpret a message's text or the duration as its timestamp.
+      if (!hints.voice && (part==='voice' || part==='audio' ||
+          /(?:^|\s)(?:ptt-message(?:__container|__inner)?|(?:audio-bubble__)?ptt-element(?:__top-area)?|voice-element|mix-message__container--ptt)(?:\s|$)/.test(classes) ||
+          /^语音\s*\d+(?:\.\d+)?\s*秒$/.test(node.getAttribute('aria-label') || ''))) hints.voice=node
       if (part==='card' || /(?:^|\s)(?:ark-msg-content-container|ark-element|rich-ui-app-container|rich-ui-app-wrapper)(?:\s|$)/.test(classes)) hints.app=true
       if (/(?:^|\s)(?:normal-file|file-element)(?:\s|$)/.test(classes)) hints.file ||= node
       if (part==='image' || /(?:^|\s)pic-element(?:\s|$)/.test(classes)) hints.media=true
@@ -1113,12 +1119,16 @@
   const imageNode = '.pic-element,[data-fq-part="image"]'
   const notPhoto = '.reply-element,.reply-message__inner,.file-element,.normal-file,.ark-msg-content-container,.forward-msg,.rich-ui-app-container,.face-element,video,[data-fq-part="quote"],[data-fq-part="card"],.text-normal:not(:empty),.text-element:not(:empty),[data-fq-part="text"]:not(:empty),[data-fq-part="text-normal"]:not(:empty)'
   function videoOnly(root) {
-    if (!root || root.querySelector('.reply-element,.reply-message__inner,.normal-file,.forward-msg,.text-element--at,.text-normal:not(:empty),[data-fq-part="quote"]')) return false
-    const clips=root.querySelectorAll('.video-element,.short-video-element,[data-fq-part="video"],video')
-    if (!clips.length) return root.classList.contains('mix-message__container--video')
+    if (!root || root.querySelector('.reply-element,.reply-message__inner,.normal-file,.forward-msg,[data-fq-part="quote"]')) return false
+    const clips=root.querySelectorAll('.video-element,.short-video-element,.video-thumb,.video-thumb-placeholder,[data-fq-part="video"],video')
     const first=clips[0]
+    if (!first && !root.classList.contains('mix-message__container--video')) return false
     for (const clip of clips) if (!first.contains(clip)) return false
-    for (const pic of root.querySelectorAll(imageNode)) if (!first.contains(pic)) return false
+    // Duration and poster labels belong to the video. Only a separate image
+    // or text run makes this a mixed message.
+    for (const part of root.querySelectorAll(imageNode+',.text-element--at,.text-normal:not(:empty),[data-fq-part="text"]:not(:empty)')) {
+      if (!first?.contains(part)) return false
+    }
     return true
   }
   function singlePhoto(body) {
@@ -1188,17 +1198,19 @@
     scheduleTrims()
   }
 
-  // A GIF can be rendered much smaller than its source dimensions. Watch
-  // only animated media; a recycled row must release the old image.
-  const gifTargets=new WeakMap()
-  const compactGif=(w,h)=>w>0 && h>0 && Math.max(w,h)<=96
-  const gifSizes=typeof ResizeObserver==='function' && new ResizeObserver(entries=>{
+  // QQ also sends small stickers as ordinary pictures. Use rendered CSS
+  // pixels, never the dimensions of the original file or a Retina canvas.
+  const mediaTargets=new WeakMap()
+  const compactMedia=(w,h)=>w>0 && h>0 && Math.max(w,h)<=128
+  const mediaSizes=typeof ResizeObserver==='function' ? new ResizeObserver(entries=>{
     for (const {target,contentRect} of entries) {
       const box=target.closest(boxSelector)
-      if (box && gifTargets.get(box)===target)
-        mark(box,'data-tqq-emoji',compactGif(contentRect.width,contentRect.height)?'gif':null)
+      const entry=box && mediaTargets.get(box)
+      if (entry?.target!==target || !contentRect.width || !contentRect.height) continue
+      entry.compact=compactMedia(contentRect.width,contentRect.height)
+      mark(box,'data-tqq-emoji',entry.compact?entry.kind:null)
     }
-  })
+  }) : null
   function fitPhoto(box, pic, payload, video) {
     if (!box) return
     const face = '.market-face-element,.face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji,[data-fq-part="sticker"]'
@@ -1214,23 +1226,29 @@
       !payload.querySelector('.market-face-element,.market-face,.face-element--big,.face-element--large,.big-face-element,.big-emoji') &&
       (glyph || faces || payload.classList.contains('mix-message__container--face'))
     const sequence=small && (faces>1 || glyph && !soloEmoji.test(text))
-    const img=pic?.matches('img') ? pic : pic?.querySelector('img')
+    // An inline .pic-element span has no ResizeObserver content box.
+    // Observe the actual bitmap, including canvas-backed animated stickers.
+    const media=pic ? (pic.matches('img,canvas') ? pic : pic.querySelector('img,canvas') || pic) :
+      sticker && !small ? payload.querySelector('img,canvas') || payload.querySelector(face) : null
+    const img=pic && media.tagName==='IMG' ? media : null
     const src=img?.getAttribute('src') || img?.currentSrc
     const gif=pic && (pic.matches('.pic-element--gif,[data-type="gif"]') ||
       /(?:^data:image\/gif[;,]|\.gif(?:[?#]|$))/i.test(src) || img?.alt?.toLowerCase()==='gif')
-    const media=gif ? (img || pic) : sticker && !small ? payload.querySelector('img,canvas') : null
-    const prior=gifTargets.get(box)
-    if (prior && prior!==media) {
-      gifSizes?.unobserve?.(prior)
-      gifTargets.delete(box)
+    let entry=mediaTargets.get(box)
+    if (entry && entry.target!==media) {
+      mediaSizes?.unobserve?.(entry.target)
+      mediaTargets.delete(box)
+      entry=null
     }
-    if (media && prior!==media) {
-      gifTargets.set(box,media)
-      if (gifSizes) gifSizes.observe(media)
+    if (media) {
+      if (!entry) {
+        entry={target:media,compact:compactMedia(+media.getAttribute('width'),+media.getAttribute('height'))}
+        mediaTargets.set(box,entry)
+        mediaSizes?.observe(media)
+      }
+      entry.kind=gif?'gif':'compact'
     }
-    const tiny=media && (prior===media && gifSizes ? box.dataset.tqqEmoji==='gif' :
-      compactGif(Number(media.getAttribute('width')),Number(media.getAttribute('height'))))
-    mark(box,'data-tqq-emoji',sequence?'sequence':small?'':tiny?'gif':null)
+    mark(box,'data-tqq-emoji',sequence?'sequence':small?'':entry?.compact?entry.kind:null)
     mark(box,'data-tqq-video',video?'':null)
     mark(box,'data-tqq-photo',pic || video?'single':sticker?'sticker':null)
     const last=photoState.get(box)
@@ -1331,7 +1349,7 @@
       else if (c.contains('message-tips') || p==='message-actions') tips=node
       else if (c.contains('avatar-span') || c.contains('avatar-native') || c.contains('message-container__avatar') || p==='avatar') avatar=node
     }
-    const {divider,notice,times,quote,media,sticker,video,repeat,plain,app,file}=rowHints(el)
+    const {divider,notice,times,quote,media,sticker,video,voice,repeat,plain,app,file}=rowHints(el)
     if (previous?.repeat && previous.repeat!==repeat) mark(previous.repeat,'data-tqq-repeat',null)
     if (repeat && box?.contains(repeat)) mark(repeat,'data-tqq-repeat','')
     if (!wrapper && !notice && divider?.matches(SEPARATOR))
@@ -1344,10 +1362,11 @@
       !payload?.classList.contains('container--others') && (box.dataset.fqDirection==='out' || el.dataset.fqDirection==='out'))
     const forward=wrapper.firstElementChild?.classList.contains('forward-msg') ||
       (payload && (payload.classList.contains('forward-msg') || payload.firstElementChild?.classList.contains('forward-msg')))
-    const incomingFile=!own && file && wrapper.contains(file) && !file.closest('.reply-element,.reply-message__inner,.forward-msg,[data-fq-part="quote"]')
+    const clip=video && !forward && !app && !quote && videoOnly(payload || wrapper)
+    const incomingFile=!clip && !own && file && wrapper.contains(file) && !file.closest('.reply-element,.reply-message__inner,.forward-msg,[data-fq-part="quote"]')
     const card=(app || incomingFile) && !forward && !quote
-    const clip=video && !forward && !card && videoOnly(payload || wrapper)
     const info={el,box,wrapper,divider,own,payload,name,tips,forward,sticker,repeat,plain,card,video:clip,pic:media && !forward && !card && !clip ? singlePhoto(payload) : null,typeHint:el.hasAttribute('data-fq-chat-type') || el.hasAttribute('data-chat-type') || el.hasAttribute('data-fq-conversation-type')}
+    info.voice=voice && !forward && !card && !quote && !clip && wrapper.contains(voice) && !voice.closest(INSIDE_QUOTE)
     info.stamp=clock(info,previous,state,times)
     info.file=!!file
     info.incomingFile=incomingFile
@@ -1356,7 +1375,7 @@
     }
     info.minute=candidateMinute(info)
     if (quote) inspectReply(info,quote)
-    else if (!card && !forward && !info.pic) info.tail=inlineTextTail(info)
+    else if (!card && !forward && !info.pic && !info.voice) info.tail=inlineTextTail(info)
     if (previous?.tail && previous.tail!==info.tail) mark(previous.tail,'data-tqq-reserve-clock',null)
     const sending=own || previous?.own ? delivery(el,box) : null
     info.sendState=sending
@@ -2225,7 +2244,8 @@
       if (info.box) {
         mark(info.box,'data-tqq-forward',info.forward ? '' : null)
         mark(info.box,'data-tqq-card',info.card ? (info.incomingFile ? 'file' : '') : null)
-        const body=current && !info.card && !info.forward && !info.pic
+        mark(info.box,'data-tqq-audio',info.voice?'':null)
+        const body=current && !info.card && !info.forward && !info.pic && !info.voice && !info.video
         const inline=body && info.tail && !info.reply
         const text=body && (inline || info.plain || textBubble(info.box,info.wrapper,info.payload))
         mark(info.box,'data-tqq-text',text ? (inline ? 'inline' : '') : null)

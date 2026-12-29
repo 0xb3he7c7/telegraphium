@@ -2,9 +2,59 @@
 // spacing during layout, so keep the two trailing buttons aligned.
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <CoreGraphics/CoreGraphics.h>
 #include <node_api.h>
 
+// Like Telegram's DetachedWindowCapsuleView, pass the original press to
+// AppKit. Only the blank rectangles have views. No event monitor is needed.
+@interface TQQWindowDragHandle : NSView {
+  NSPoint _anchor, _initialOrigin;
+  BOOL _tracking, _fallback;
+}
+@end
+// The frame may already have moved by the time AppKit delivers queued
+// events. Keep both points in the event's original coordinate space.
+static NSPoint TQQDragPoint(NSEvent *event) {
+  CGEventRef original = event.CGEvent;
+  if (!original) return event.locationInWindow;
+  CGPoint p = CGEventGetLocation(original);
+  return NSMakePoint(p.x, -p.y);
+}
+
+@implementation TQQWindowDragHandle
+- (BOOL)mouseDownCanMoveWindow { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (BOOL)isAccessibilityElement { return NO; }
+- (void)mouseDown:(NSEvent *)event {
+  NSWindow *window = self.window;
+  _tracking = window && !window.attachedSheet && !(window.styleMask & NSWindowStyleMaskFullScreen);
+  if (!_tracking) return;
+  _anchor = TQQDragPoint(event);
+  _initialOrigin = window.frame.origin;
+  _fallback = NO;
+  [window performWindowDragWithEvent:event];
+}
+// WindowServer normally owns the entire drag. A host can instead keep
+// dispatching mouseDragged: to this view. Never apply both paths.
+- (void)mouseDragged:(NSEvent *)event {
+  NSWindow *window = self.window;
+  if (!_tracking || !window || window.attachedSheet || (window.styleMask & NSWindowStyleMaskFullScreen)) return;
+  NSRect frame = window.frame;
+  if (!_fallback && !NSEqualPoints(frame.origin, _initialOrigin)) {
+    _tracking = NO;
+    return;
+  }
+  NSPoint cursor = TQQDragPoint(event);
+  _fallback = YES;
+  frame.origin.x = _initialOrigin.x + cursor.x - _anchor.x;
+  frame.origin.y = _initialOrigin.y + cursor.y - _anchor.y;
+  [window setFrameOrigin:[window constrainFrameRect:frame toScreen:window.screen].origin];
+}
+- (void)mouseUp:(NSEvent *)event { _tracking = NO; }
+@end
+
 @interface TQQWindowSpacing : NSObject
+@property (strong) NSMutableArray<TQQWindowDragHandle *> *handles;
 @property CGFloat original;
 @property NSPoint displacedOrigin;
 @property (weak) NSWindow *window;
@@ -20,6 +70,24 @@
 @end
 
 @implementation TQQWindowSpacing
+- (void)setDragAreas:(NSArray<NSValue *> *)areas {
+  NSView *content = self.window.contentView;
+  if (!_handles) _handles = [NSMutableArray array];
+  while (_handles.count > areas.count) {
+    [_handles.lastObject removeFromSuperview];
+    [_handles removeLastObject];
+  }
+  for (NSUInteger i = 0; i < areas.count; i++) {
+    NSRect r = areas[i].rectValue;
+    if (!content.isFlipped) r.origin.y = NSHeight(content.bounds) - NSMaxY(r);
+    r = NSIntersectionRect(r, content.bounds);
+    if (i == _handles.count) [_handles addObject:[TQQWindowDragHandle new]];
+    TQQWindowDragHandle *handle = _handles[i];
+    if (handle.superview != content)
+      [content addSubview:handle positioned:NSWindowAbove relativeTo:nil];
+    if (!NSEqualRects(handle.frame, r)) handle.frame = r;
+  }
+}
 // Match the 20 pt rail plus its 8 pt inset. Clip the whole frame, including
 // the title bar, so the old window background cannot show through the corners.
 - (void)roundWindow:(NSWindow *)window {
@@ -110,12 +178,12 @@
 @end
 
 static napi_value spacing(napi_env env, napi_callback_info info) {
-  size_t count = 2;
-  napi_value args[2], result;
+  size_t count = 3;
+  napi_value args[3], result;
   uint32_t number;
   bool on;
   if (![NSThread isMainThread] ||
-      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count < 2 ||
       napi_get_value_uint32(env, args[0], &number) != napi_ok || !number ||
       napi_get_value_bool(env, args[1], &on) != napi_ok) return NULL;
 
@@ -139,7 +207,23 @@ static napi_value spacing(napi_env env, napi_callback_info info) {
     }
     [layout roundWindow:window];
     [layout applyTo:window active:YES];
+    NSMutableArray *areas = [NSMutableArray array];
+    uint32_t length = 0;
+    if (count == 3 && napi_get_array_length(env, args[2], &length) == napi_ok &&
+        length <= 24 && length % 4 == 0) {
+      for (uint32_t i = 0; i < length; i += 4) {
+        double v[4];
+        for (uint32_t j = 0; j < 4; j++) {
+          napi_value item;
+          if (napi_get_element(env, args[2], i+j, &item) != napi_ok ||
+              napi_get_value_double(env, item, &v[j]) != napi_ok || !isfinite(v[j])) return NULL;
+        }
+        [areas addObject:[NSValue valueWithRect:NSMakeRect(v[0], v[1], v[2], v[3])]];
+      }
+    }
+    [layout setDragAreas:areas];
   } else if (layout) {
+    [layout setDragAreas:@[]];
     [center removeObserver:layout];
     layout.window = nil;
     [layout restoreWindow:window];

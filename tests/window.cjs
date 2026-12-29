@@ -32,10 +32,18 @@ const a=setup({x:4,y:13}), other=setup();
 assert.equal(host('linux')(a,true),false);
 assert.equal(align(a,{x:22,y:4}),false);
 assert.equal(align(a,true,target),false);
+assert.equal(align(a,true,[130,8,60,36]),false);
+a.webContents.getURL=()=> 'app://./renderer/index.html?webcontentsid=2#/main/message';
+assert.equal(align(a,true,[130,8,60]),false);
+assert.equal(align(a,true,[130,8,60,NaN]),false);
+assert.equal(align(a,true,[12,10,60,20]),false); // traffic lights
+assert.equal(align(a,true,[300,180,90,32]),false); // chat body
+assert.equal(align(a,true,[12,300,70,150],1),false);
 assert.equal(a.calls,0);
 assert.equal(align(a,true),true);
 assert.deepEqual(a.pos,target);
 assert.equal(other.calls,0);
+assert.equal(align(a,true,[149,9,133,40,12,330,70,180]),true);
 align(a,true);assert.equal(a.calls,1);
 a.full=true;a.emit('enter-full-screen');assert.deepEqual(a.pos,{x:4,y:13});
 a.full=false;a.emit('leave-full-screen');assert.deepEqual(a.pos,target);
@@ -57,7 +65,7 @@ async function testPage() {
   const frames=new Map(),events=new EventEmitter(),wide={matches:true,addEventListener:(k,f)=>events.on(k,f)};
   const fake={
     document:{body,documentElement:root,querySelector:()=>rail.isConnected?rail:null},
-    window:{matchMedia:q=>{assert.equal(q,'(min-width: 820px) and (min-height: 520px)');return wide;},addEventListener:(k,f)=>events.on(k,f)},
+    window:{matchMedia:q=>{assert.equal(q,'(min-width: 650px) and (min-height: 420px)');return wide;},addEventListener:(k,f)=>events.on(k,f)},
     api:{invoke(method,active){assert.equal(method,'align');const ret=align(win,active);if(defer){defer=false;return new Promise(resolve=>late=()=>resolve(ret));}return ret;}},
     MutationObserver:class{constructor(cb){notify=cb;}observe(){} disconnect(){}},
     requestAnimationFrame:fn=>{frames.set(++i,fn);return i;},cancelAnimationFrame:id=>frames.delete(id)
@@ -80,4 +88,38 @@ async function testPage() {
   rail.isConnected=true;defer=true;notify();await tick();events.emit('pagehide');late();await tick();
   assert.equal(win.pos,null);assert(!tokens.has(marker));
 }
-testPage().then(()=>console.log('mac-window mock checks passed')).catch(e=>{console.error(e);process.exitCode=1;});
+async function testDragAreas() {
+  const box=(left,top,width,height)=>({getBoundingClientRect:()=>({left,top,width,height,right:left+width,bottom:top+height})});
+  const rail=Object.assign(box(8,8,82,695),{isConnected:true,querySelectorAll:()=>[box(14,42,70,68),box(14,246,70,68),box(32,657,34,34)]});
+  const title=box(98,8,206,46),face=box(105,11,36,40),compose=box(258,13,36,36);
+  const name=box(319,14,96,34),actions=box(440,11,212,40);
+  const header=Object.assign(box(310,9,342,40),{
+    querySelector(sel){return sel.includes('action')?actions:sel.includes('group-name')?name:box(310,11,121,40)}
+  });
+  let resize,areas;
+  const root={hasAttribute:()=>true,removeAttribute(){},toggleAttribute(){}};
+  const doc={documentElement:root,querySelector(sel) {
+    if(sel.includes('container-sidebar'))return rail;
+    if(sel.includes('topbar-content'))return title;
+    if(sel.includes('topbar-profile'))return face;
+    if(sel.includes('contact-adder-btn'))return compose;
+    if(sel.includes('chat-header'))return header;
+  }};
+  const queue=[];
+  vm.runInNewContext(source(manifest.renderer[0]),{
+    document:doc, window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(){}},
+    api:{async invoke(method,on,rects){assert.equal(on,true);areas=Array.from(rects);return true}},
+    MutationObserver:class {observe(){} disconnect(){}},
+    ResizeObserver:class {constructor(cb){resize=cb}observe(){}unobserve(){}disconnect(){}},
+    requestAnimationFrame(fn){queue.push(fn);return 1}
+  });
+  const covers=(x,y)=>areas.some((v,i)=>i%4===0 && x>=v && x<v+areas[i+2] && y>=areas[i+1] && y<areas[i+1]+areas[i+3]);
+  queue.shift()();
+  for (const [x,y] of [[189,29],[48,502],[427,30],[548,7]])assert(covers(x,y),'expected blank drag surface');
+  for (const [x,y] of [[26,26],[118,23],[274,29],[175,64],[302,30],[48,90],[48,675],[374,29],[547,26],[470,200]])assert(!covers(x,y),'interactive control covered');
+  Object.assign(face,box(105,11,340,40));
+  Object.assign(name,box(319,14,114,34));
+  resize();queue.shift()();
+  assert(!covers(189,29) && !covers(427,30),'expanded controls retain their clicks');
+}
+testPage().then(testDragAreas).then(()=>console.log('mac-window mock checks passed')).catch(e=>{console.error(e);process.exitCode=1;});

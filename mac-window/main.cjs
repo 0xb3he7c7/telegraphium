@@ -18,7 +18,7 @@ function position(win, entry) {
       if (!centered(win.getWindowButtonPosition())) win.setWindowButtonPosition(target);
       if (spacing && win.getMediaSourceId) {
         const number = Number(win.getMediaSourceId().split(':')[1]);
-        if (number && spacing(number, true)) entry.number = number;
+        if (number && spacing(number, true, entry.areas)) entry.number = number;
       }
       return centered(win.getWindowButtonPosition());
     }
@@ -32,9 +32,18 @@ function position(win, entry) {
   return false;
 }
 
-ctx.ipc.handle('align', ({sender}, active, ...extra) => {
+// Only the requesting top-level QQ window can supply rectangles, confined
+// to the header or the left rail. Coordinates are in renderer points.
+ctx.ipc.handle('align', ({sender}, active, areas = [], ...extra) => {
   if (process.platform !== 'darwin' || typeof active !== 'boolean' || extra.length ||
       !sender || sender.isDestroyed() || sender.getType() !== 'window') return false;
+  if (!Array.isArray(areas) || areas.length > 24 || areas.length % 4) return false;
+  if (areas.length && !/^app:\/\/\.\/renderer\/index\.html[^#]*#\/main(?:\/|$)/.test(sender.getURL?.() || '')) return false;
+  for (let i=0; i<areas.length; i+=4) {
+    const [x,y,w,h] = areas.slice(i,i+4);
+    if (![x,y,w,h].every(Number.isFinite) || x<0 || y<0 || w<1 || h<1 ||
+        (y+h>56 && x+w>90) || (y<38 && x<90)) return false;
+  }
   const win = ctx.BrowserWindow.fromWebContents(sender);
   if (!win || win.webContents !== sender || win.isDestroyed() || win.getParentWindow?.() ||
       !win.setWindowButtonPosition || !win.getWindowButtonPosition) return false;
@@ -59,6 +68,8 @@ ctx.ipc.handle('align', ({sender}, active, ...extra) => {
     try { entry.original = win.getWindowButtonPosition(); } catch { return false; }
   }
   if (!active && !entry.active) return false;
+  const zoom = sender.getZoomFactor?.() || 1;
+  entry.areas = areas.map(n=>n*zoom);
   entry.active = active;
   return position(win, entry);
 });

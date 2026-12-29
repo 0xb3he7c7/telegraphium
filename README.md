@@ -34,9 +34,15 @@ ForgeQQ 已经[内置 telegraphium](https://github.com/0xb3he7c7/forgeQQ/tree/ma
 
 ### 窗口按钮
 
-截图里左上角的三个按钮由 [`mac-window`](mac-window/) 插件移到侧栏顶部。在「安装插件」里单独选择 `mac-window` 文件夹，启用后重启 QQ。切换到全屏或紧凑布局时，按钮会回到原位。
+[窗口按钮对齐](mac-window/) 0.1.5 让你从「聊天」或「联系人」标题、群名右侧和左侧按钮下方的空白拖动窗口。搜索框、头像、工具按钮和列表分隔条保持原来的操作。
 
-按钮间距和窗口圆角依赖 `spacing.node`，需用 [spacing.m](mac-window/spacing.m) 自行编译。
+从源码安装时，需要 Apple Clang 和带开发头文件的 Node.js。在仓库根目录运行以下命令。
+
+```sh
+clang -O2 -fobjc-arc -bundle -undefined dynamic_lookup -framework AppKit -framework QuartzCore -framework CoreGraphics -I"$(node -p 'require("path").resolve(process.execPath,"../../include/node")')" mac-window/spacing.m -o mac-window/spacing.node
+```
+
+在「安装插件」里选择 `mac-window` 文件夹，启用后退出 QQ 并从 ForgeQQ 重新打开。如果包中已经包含适合本机的 `spacing.node`，可跳过编译。
 
 ### 群聊头像
 

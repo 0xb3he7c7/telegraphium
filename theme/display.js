@@ -4148,6 +4148,7 @@
     if (!cover || cover.contains(area) || !(cover.compareDocumentPosition(area)&4)) return
     const port=viewportOf(list,area)
     const titlePanel=panelOf(area)
+    const main=area.closest('.two-col-layout__main')
     scheduleHeading(titlePanel)
     const previous=mountedHeads.get(host)
     if (previous?.head===head && previous.port===port && previous.list===list && previous.area===area) {
@@ -4165,6 +4166,7 @@
     function clear() {
       host.removeAttribute('data-tqq-anchor')
       cover.removeAttribute('data-tqq-over-chat')
+      head.removeAttribute('data-tqq-head-size')
       port.removeAttribute('data-tqq-scroll-inset')
       list.removeAttribute('data-tqq-leading')
       for (const key of ['--tqq-head-top','--tqq-head-left','--tqq-head-width','--tqq-head-gutter']) cover.style.removeProperty(key)
@@ -4180,6 +4182,11 @@
       if (!head.isConnected || !list.isConnected || !host.contains(area)) return dispose()
       const h=head.getBoundingClientRect()
       const a=area.getBoundingClientRect()
+      // The member pane can open independently of the window. Only change
+      // the CSS limit, never QQ's saved column width or its splitter.
+      if (main && a.width && h.height) {
+        set(main,'--tqq-trailing-pane',Math.max(0,main.getBoundingClientRect().right-a.right))
+      }
       if (h.height<28 || a.height<120 || a.width<230 || getComputedStyle(head).display==='none') return clear()
       if (relative) mark(host,'data-tqq-anchor','')
       mark(cover,'data-tqq-over-chat',cover===head?'bar':'frame')
@@ -4197,7 +4204,10 @@
       const pad=right-left<420?6:12
       set(cover,'--tqq-head-top',top-frame.top-host.clientTop+9)
       set(cover,'--tqq-head-left',left-frame.left-host.clientLeft+pad)
-      set(cover,'--tqq-head-width',right-left-2*pad)
+      const available=right-left-2*pad
+      set(cover,'--tqq-head-width',available)
+      // Size the toolbar against the conversation, excluding QQ's member pane.
+      mark(head,'data-tqq-head-size',available<308?'stacked':available<430?'compact':null)
       set(cover,'--tqq-head-gutter',pad)
       const reserved=Math.ceil(head.getBoundingClientRect().height)+15
       mark(port,'data-tqq-scroll-inset','')
@@ -4223,6 +4233,7 @@
       disposed=true
       titleObserver.disconnect()
       observer.disconnect()
+      main?.style.removeProperty('--tqq-trailing-pane')
       clear()
       mountedHeads.delete(host)
     }
@@ -5036,7 +5047,7 @@
     function scroll(event) {
       const next=event.target
       if (!next.matches?.('.recent-contact .recent-contact-list,.recent-contact .list-toggler') ||
-          !document.documentElement.hasAttribute('data-tqq-desktop') || innerWidth<820 || innerHeight<520) return
+          !document.documentElement.hasAttribute('data-tqq-desktop') || innerWidth<650 || innerHeight<420) return
       if (next!==port) {port=next;origin=null}
       if (quiet) {cancelAnimationFrame(quiet);quiet=0}
       if (fade && fade.playState!=='idle') fade.cancel()
@@ -5272,7 +5283,9 @@
         if (!Number.isFinite(width)) return
         const value=Math.round(width)+'px'
         if (html.style.getPropertyValue('--tqq-list-width')!==value) html.style.setProperty('--tqq-list-width',value)
-        mark(html,'data-tqq-desktop',width>=220 ? '' : null)
+        // Reserve four 32px targets and the insets. QQ's two-column list
+        // can be 206px while the member panel is open.
+        mark(html,'data-tqq-desktop',width>=160 ? '' : null)
       }
     })
     mark(top,'data-tqq-page-name',page)
